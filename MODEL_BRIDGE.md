@@ -1,7 +1,7 @@
 # MODEL_BRIDGE — Uygulamalar Arası Ortak Hafıza
 
 > **Son Aktif Uygulama:** Claude Masaüstü  
-> **Son Güncelleme:** 6 Aralık 2026 06:40 (UTC+3) — **Toplu işlem hatası düzeltildi: `action.yml` içindeki `concurrency.group` toplu `order_ids` listesini içerdiği için 18+ siparişte GitHub "400 karakter" sınırıyla çalıştırmayı hiç başlatmıyordu. Düzeltme dalda sahte 40 siparişlik `dry_run` ile doğrulandı ve kullanıcı onayıyla `main`'e alındı.**
+> **Son Güncelleme:** 6 Aralık 2026 08:15 (UTC+3) — **Hafifletme ve arayüz sadeleştirme: ölü kod temizlendi, kart ayrıntıları ilk açılışta kuruluyor (arşiv 44.832 → 4.972 DOM düğümü), ekran teslimat/iade, güncel durum ve bekleyen incelemeler etrafında sadeleşti; boş tarihli sipariş artık görünür. Dal `claude/hafifletme-sadelestirme` — push KULLANICI ONAYI BEKLİYOR.**
 
 ### Kalıcı Stratejik Limit & Model Yönlendirme Kuralı (`.agent/rules/quota-strategy.md`)
 - Standart UI, etiket, CSS ve önizleme işleri **Antigravity (`Gemini 4 Hydrogen Medium/High`)** üzerinden yürütülür; **Claude CLI** kotası yalnızca kritik mimari ve karmaşık hata ayıklama için korunur.
@@ -9,7 +9,21 @@
 
 ---
 
-## 📌 SON DURUM ÖZETİ — Son Aktif Uygulama: Claude Masaüstü (Toplu İşlem `concurrency.group` 400 Karakter Hatası)
+## 📌 SON DURUM ÖZETİ — Son Aktif Uygulama: Claude Masaüstü (Hafifletme & Arayüz Sadeleştirme)
+
+| Başlık | Detay |
+|---|---|
+| **Son Aktif Uygulama** | Claude Masaüstü |
+| **Tarih / Saat** | 06.12.2026 08:15 (İstanbul) · dal `claude/hafifletme-sadelestirme` (`eac57f7` ölü kod, `6338ae5` performans, `3407f3c` arayüz) — **push yapılmadı, kullanıcı onayı bekleniyor** |
+| **Yedek** | `_backup_before_hafifletme_2026-12-06/` (origin/main `633b9e7`; `.gitignore` `_backup_before_*/` kapsamında) |
+| **Kaldırılan / Hafifletilen** | Hiç çağrılmayan 8 fonksiyon (`hotelCounts`, `hotelChip`, `cardMeta`, `cardPhoneActions`, `printOrder`, `openPreview`, `fillPrintArea`, `renderLegacyMonthView` — git geçmişinde ve yedekte duruyor); her render'da boşa çizilen gizli `#reminder` (+`renderReminder`/`reminderRow`/`hotelSummary`); boş `#hotels`; olmayan öğelere bakan `#btn-top-voice`/`#btn-day-prep` kalıntıları; 13 ölü CSS kuralı + `spin`/`voicePulse` keyframe'leri. Saniyede bir çalışan saat → dakika başı. `render()` 1,2 MB `data.json`'u her çizimde serileştirmiyor (yalnız yeni veride). Kart "Ayrıntılar" gövdesi ilk açılışta kurulur: arşiv 234 kart 118 ms / 44.832 düğüm → 19 ms / 4.972; Verilecekler 33 ms / 7.375 → 10 ms / 940. `index.html` 362.280 → 351.953 bayt. Python betiklerinde AST taramasıyla ölü fonksiyon bulunmadı (değişmedi). |
+| **Sadeleşen Arayüz** | Üst bar yalnız Yenile + Menü (tema seçici kalktı — tema çekmecede; "Sürümü Paylaş" çekmecenin Diğer bölümünde); başlık ve "Güncel / Veri Eski" satırı 320 px'te de kesilmiyor. Çekmecede alt sekmelerin ve gün filtresinin kopyaları kalktı. Araç şeridinde "Hazırlık" kopyası kalktı (alt sekme seçili günü açar, "Tümü"nde yarını); telefonda tek satır. Radar listeleri varsayılan kapalı (açılan liste yeniden çizimde açık kalır), mesaj/not kısaldı, satır tarih hapı kalktı, dar ekranda kırpılan "Hazırlandı İşaretle" düzeldi (önce 23/23 kırpıktı); mobilde radar 1079 → 283 px, ilk kart 1690 → 852. px. Kartta tekrar durum rozeti ve gün başlığını tekrarlayan tarih çipi kalktı; arşiv "Tamamlandı" rozeti tema renklerinde (açık temada okunur). |
+| **Sağlamlaştırma** | Tarihi boş bekleyen sipariş hiçbir listede görünmüyordu → "Tümü"nde "Tarihi belli değil" başlığı + "Tarih yok" uyarısı (sayaç kapsamı Kapı 4 ile aynı kaldı). Boş / bilinmeyen durum → "Durum bilgisi yok" / "Bilinmeyen durum". Sesli Komut düğmesi dinleme sonrası simgesini kaybetmiyor. |
+| **Dokunulmayanlar** | Veri şeması, alan adları, `status` değerleri; `scraper.py`, `qv_action.py`, `notify_mail.py`, `portal_audit.py`, iş akışları, `sw.js`, `version.json`, `CURRENT_BUILD`; `PENDING_FAIL_MS` / `watchActionDispatch` 25 dk; `action.yml` `run-name`; Kapı 4/5 seçicileri; `@media print` A4 izolasyonu. |
+| **Doğrulama** | pytest 165/165; `node --check` geçti; Kapı 4/5 yerelde (`--simulate-fresh`) ve geçici Cloudflare tünel önizlemesinde canlı veriyle yeşil (masaüstü + iPhone, 0 konsol/ağ hatası, Küçük/Büyük 1 sayfa). Önce/sonra kayıt karşılaştırması 8 görünümde kimlik/durum/tür/otel/özet/ayrıntı metni (ekipman adetleri dahil)/sayaç/filtre farkı 0 (yalnız kasıtlı çip değişimi). Uçtan uca (iki sürümde aynı): manuel inceleme işaretleri, "Yalnızca burada işaretle" (46→45, arşiv 234→235), teslim notu, çanta kontrolü, QV ID araması; GitHub'a istek 0. 320/390/1280 px'te yatay taşma yok. |
+| **Bir Sonraki Uygulamanın Yapacağı İş** | Kullanıcı önizlemeyi onaylarsa: `git fetch` + `origin/main` ile birleştir (bot `data.json` commit'leri), tek push; `version.yml` sürümü otomatik artırır (`CURRENT_BUILD` elle değiştirilmez); push sonrası `healthcheck.yml` Kapı 4/5 sonucunu izle. Durum asla tahminle yazılmaz. |
+
+### Önceki kayıt — Claude Masaüstü (06.12.2026 06:40) · Toplu İşlem `concurrency.group` 400 Karakter Hatası
 
 | Başlık | Detay |
 |---|---|
