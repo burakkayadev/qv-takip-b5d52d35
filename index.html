@@ -165,14 +165,14 @@ svg.ic-svg { flex: none; display: inline-block; vertical-align: middle; }
 
 .btn, .kpi-half, .filter, .qbtn, .check, .tool, .tab, .chk-item,
 .note-chip, .tomorrow-line, .prep-radar-item, .prep-radar-done-btn,
-.icon-btn, .theme-seg-btn, .btn-prep-link, .btn-pack-print {
+.icon-btn, .btn-prep-link, .btn-pack-print {
   transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, border-color 0.16s ease;
   touch-action: manipulation;
 }
 .btn:active, .kpi-half:active, .filter:active, .qbtn:active, .check:active,
 .tool:active, .tab:active, .chk-item:active, .note-chip:active,
 .tomorrow-line:active, .prep-radar-item:active, .prep-radar-done-btn:active,
-.icon-btn:active, .theme-seg-btn:active, .btn-prep-link:active, .btn-pack-print:active {
+.icon-btn:active, .btn-prep-link:active, .btn-pack-print:active {
   transform: scale(0.98);
 }
 
@@ -246,33 +246,6 @@ details.more[open] > .more-body,
   text-decoration: none;
 }
 .icon-btn:hover { background: var(--surface-muted); }
-
-.theme-switch {
-  display: inline-flex;
-  padding: 2px;
-  border-radius: 10px;
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
-  gap: 2px;
-}
-.theme-seg-btn {
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border-radius: 8px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-soft);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.theme-seg-btn[aria-pressed="true"] {
-  background: var(--surface);
-  color: var(--gold);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.10);
-}
 
 /* ==========================================================================
    4) ANA YERLEŞİM & KATMAN 2: BÜTÜNLEŞİK KPI + İNCE ŞERİTLER
@@ -466,7 +439,7 @@ main {
 .prep-radar-acc summary::-webkit-details-marker { display: none; }
 .prep-radar-acc summary .cnt { font-size: 11.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--info-bg); color: var(--info-ink); }
 .prep-radar-items { display: grid; gap: 6px; padding: 0 10px 10px; }
-.prep-radar-row { display: flex; align-items: stretch; gap: 6px; }
+.prep-radar-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .prep-radar-item {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   flex: 1 1 auto; min-width: 0; min-height: 42px; text-align: left;
@@ -475,7 +448,6 @@ main {
 .prep-radar-item-main { min-width: 0; flex: 1; }
 .prep-radar-item-title { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .prep-radar-item-sub { font-size: 12px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.prep-radar-item-date { flex: none; font-size: 11.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: var(--warn-bg); color: var(--warn-ink); }
 .prep-radar-done-btn {
   flex: none; min-height: 42px; padding: 0 10px; border-radius: 8px;
   border: 1px solid var(--border); background: var(--surface); color: var(--ink);
@@ -585,6 +557,7 @@ main {
   padding: 0 10px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
 }
 .tool[aria-pressed="true"] { background: var(--gold); color: #FFFFFF; border-color: var(--gold); }
+@media (max-width: 520px) { .tool { padding: 0 8px; } }  /* 4 araç telefonda tek satıra sığar */
 .btn-clear-filters {
   height: 36px; border-radius: 10px; border: 1px solid var(--err-border);
   background: var(--err-bg); color: var(--err-ink); font-size: 12.5px; font-weight: 700; cursor: pointer;
@@ -697,6 +670,11 @@ main {
 }
 
 .primary { margin-top: 6px; }
+/* Arşiv kartı "Tamamlandı" durumu: tema renkleriyle (açık temada da okunur kontrast) */
+.btn-done-status {
+  padding: 10px 14px; text-align: center; font-weight: 700; font-size: 13.5px; border-radius: 12px;
+  color: var(--ok); background: var(--ok-bg); border: 1px solid var(--ok-border);
+}
 .check {
   width: 100%; min-height: 44px; border-radius: 10px;
   border: 1px solid var(--border); background: var(--surface-alt); color: var(--ink);
@@ -863,6 +841,7 @@ body.selecting main { padding-bottom: calc(250px + env(safe-area-inset-bottom));
 .nav-item {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px;
   padding: 0 12px; border-radius: 10px; border: 0; background: transparent; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; color: var(--ink);
+  text-decoration: none;
 }
 .nav-item .nav-lbl { display: inline-flex; align-items: center; gap: 9px; }
 .nav-item:hover { background: var(--surface-alt); }
@@ -871,7 +850,6 @@ body.selecting main { padding-bottom: calc(250px + env(safe-area-inset-bottom));
 :root[data-theme="dark"] .nav-item[aria-current="true"] { color: var(--gold); }
 .nav-item.warn { color: var(--coral); }
 .nav-item.warn[hidden] { display: none; }
-.nav-days { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 4px; }
 .drawer-foot { margin-top: auto; padding: 14px 6px 0; font-size: 12px; color: var(--ink-soft); }
 
 dialog.dlg {
@@ -2071,11 +2049,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     <div class="brand-sub" id="brand-sub"><span id="live-date-time">--:--</span> · <span id="updated">Güncel: —</span></div>
   </div>
   <div class="top-actions">
-    <div class="theme-switch" id="theme-switch" role="group" aria-label="Tema seçici">
-      <button type="button" class="theme-seg-btn" data-theme-pick="light" aria-pressed="true" aria-label="Gündüz Teması" title="Gündüz Teması"><svg class="ic-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg></button>
-      <button type="button" class="theme-seg-btn" data-theme-pick="dark" aria-pressed="false" aria-label="Gece Teması" title="Gece Teması"><svg class="ic-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
-    </div>
-    <a class="icon-btn" id="btn-share-version" href="https://wa.me/?text=Quietvox%20Sipari%C5%9F%20Takip" target="_blank" rel="noopener noreferrer" aria-label="Sürümü Paylaş" title="Sürümü Paylaş"><svg class="ic-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg></a>
     <button type="button" class="icon-btn" id="btn-refresh" aria-label="Verileri yenile" title="Yenile"><svg class="ic-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
     <button type="button" class="icon-btn" id="btn-menu" aria-label="Menüyü aç" aria-controls="drawer" aria-expanded="false" title="Menü"><svg class="ic-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg></button>
   </div>
@@ -2093,18 +2066,10 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
   <button type="button" class="nav-item" id="nav-returns" data-nav-tab="returns"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg> Alınacaklar</span><b id="nav-n-returns">0</b></button>
   <button type="button" class="nav-item" id="nav-archive" data-nav-tab="archive"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg> Önceden Alınanlar</span><b id="nav-n-archive">0</b></button>
   <button type="button" class="nav-item warn" id="nav-overdue" hidden><span class="nav-lbl"><svg class="ic-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Geciken iadeler</span><b id="nav-n-overdue">0</b></button>
-  <button type="button" class="nav-item" id="btn-drawer-prep"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg> Çanta Hazırlık Modu</span></button>
-  <button type="button" class="nav-item" id="btn-drawer-calendar"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Quietvox Takvim</span></button>
   <div class="drawer-sec">Saha Yardımcıları</div>
   <button type="button" class="nav-item" id="btn-voice-cmd"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg> Sesli Komut</span></button>
   <button type="button" class="nav-item" id="btn-speak" aria-pressed="false"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg> Sesli Dinle</span></button>
   <button type="button" class="nav-item" id="btn-day-remind"><span class="nav-lbl"><svg class="ic-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> Hatırlatıcı Kur</span></button>
-  <div class="drawer-sec">Gün</div>
-  <div class="nav-days">
-    <button type="button" class="filter" data-nav-filter="today">Bugün</button>
-    <button type="button" class="filter" data-nav-filter="tomorrow">Yarın</button>
-    <button type="button" class="filter" data-nav-filter="all">Tümü</button>
-  </div>
   <div class="drawer-sec">Ayarlar</div>
   <button type="button" class="nav-item" id="btn-theme"><span class="nav-lbl"><svg class="ic-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg> Gece Teması</span></button>
   <div class="drawer-sec">Yazı boyutu</div>
@@ -2116,6 +2081,7 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
   <div class="drawer-sec">Diğer</div>
   <button type="button" class="nav-item" id="btn-report"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> Aylık rapor (Excel)</span></button>
   <button type="button" class="nav-item" id="btn-settings"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> Quietvox bağlantısı</span></button>
+  <a class="nav-item" id="btn-share-version" href="https://wa.me/?text=Quietvox%20Sipari%C5%9F%20Takip" target="_blank" rel="noopener noreferrer"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg> Sürümü Paylaş</span></a>
   <div class="drawer-foot" id="drawer-foot"></div>
 </nav>
 
@@ -2224,7 +2190,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     <div class="tool-strip">
       <button type="button" class="tool" id="btn-group-hotel" aria-pressed="false"><svg class="ic-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg> Otele Göre Grupla</button>
       <button type="button" class="tool" id="btn-select" aria-pressed="false"><svg class="ic-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Seç</button>
-      <button type="button" class="tool" id="btn-prep"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg> Hazırlık</button>
       <button type="button" class="tool" id="btn-summary"><svg class="ic-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> Özet</button>
       <button type="button" class="tool" id="btn-route"><svg class="ic-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg> Rota</button>
       <button type="button" class="btn-clear-filters" id="btn-clear-filters" hidden><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> Temizle</button>
@@ -2938,7 +2903,14 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     }
     if (state.filter === 'overdue') return tab === 'returns' ? overdueReturns() : [];
     var day = viewDate();
-    return day ? ordersOn(tab, day) : upcomingOrders(tab);
+    return day ? ordersOn(tab, day) : undatedOrders(tab).concat(upcomingOrders(tab));
+  }
+
+  // Tarihi boş bekleyen siparişler hiçbir güne düşmez; "Tümü"nde en üstte "Tarihi belli değil"
+  // başlığı ve "Tarih yok" uyarısıyla gösterilir (sessizce kaybolmasın). Sayaçların kapsamı
+  // (bugünden itibaren, Kapı 4 ile aynı) değişmez.
+  function undatedOrders(tab) {
+    return ordersOf(tab).filter(function (o) { return !o.date; });
   }
 
   function hotelOf(order) {
@@ -3210,9 +3182,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     $('#nav-overdue').hidden = overdueCount === 0;
     $('#nav-n-overdue').textContent = overdueCount;
     $('#nav-overdue').setAttribute('aria-current', state.filter === 'overdue' ? 'true' : 'false');
-    document.querySelectorAll('[data-nav-filter]').forEach(function (btn) {
-      btn.setAttribute('aria-pressed', state.filter === btn.getAttribute('data-nav-filter') ? 'true' : 'false');
-    });
 
     var picked = state.filter === 'date';
     $('#date-pick').classList.toggle('active', picked);
@@ -3329,7 +3298,7 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     append(main,
       el('div', 'prep-radar-item-title', hotel),
       el('div', 'prep-radar-item-sub', '#' + qv + (client ? ' · ' + client : '') + pax));
-    append(row, main, el('span', 'prep-radar-item-date', shortDate(order.date)));
+    append(row, main);
     row.addEventListener('click', function () { openCalendarOrderDetail({ type: 'deliveries', order: order }); });
 
     var prepared = isOrderLocallyPrepared(order);
@@ -3344,10 +3313,17 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     return append(wrap, row, doneBtn);
   }
 
-  function radarAccordion(titleText, list, openByDefault) {
+  // Radar listeleri varsayılan kapalıdır (ekranı kaplamasın); kullanıcının açtığı liste,
+  // radar her çizimde yeniden kurulsa da açık kalır.
+  var radarOpen = {};
+  function radarAccordion(titleText, list, openKey) {
     var det = document.createElement('details');
     det.className = 'prep-radar-acc';
-    if (openByDefault) det.open = true;
+    det.open = radarOpen[openKey] === true;
+    det.addEventListener('toggle', function () {
+      if (det.open) radarOpen[openKey] = true;
+      else delete radarOpen[openKey];
+    });
     var sum = document.createElement('summary');
     append(sum, el('span', '', titleText), el('span', 'cnt', String(list.length)));
     det.appendChild(sum);
@@ -3407,23 +3383,23 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     });
     var peakCount = byDate[peakDay].length;
 
-    $('#prep-radar-pill').textContent = busyDays.length + ' Yoğun Gün · En Çok ' + peakCount;
+    $('#prep-radar-pill').textContent = busyDays.length + ' yoğun gün';
     $('#prep-radar-msg').textContent =
-      'Yoğun Gün Uyarısı: ' + longDate(peakDay) + ' tarihinde toplam ' + peakCount +
-      ' adet Onaylı sipariş var! Son güne sıkışmamak için bu güne ait siparişleri bugünden hazırlamaya başlayabilirsiniz.';
+      'En yoğun gün ' + longDate(peakDay) + ': ' + peakCount + ' onaylı sipariş. Önceden hazırlamaya başlayabilirsiniz.';
 
     var accordions = [];
     var tomorrowConfirmed = (byDate[ranges.tomorrow] || []).slice();
     if (tomorrowConfirmed.length > 0 && busyDays.indexOf(ranges.tomorrow) === -1) {
-      accordions.push(radarAccordion('Yarın Teslim Edilecek Onaylı Siparişler', tomorrowConfirmed, true));
+      accordions.push(radarAccordion('Yarın · ' + longDate(ranges.tomorrow) + ' (' + tomorrowConfirmed.length + ' Onaylı)',
+        tomorrowConfirmed, 'yarin:' + ranges.tomorrow));
     }
-    busyDays.forEach(function (d, idx) {
-      accordions.push(radarAccordion(longDate(d) + ' (' + byDate[d].length + ' Onaylı)', byDate[d], idx === 0));
+    busyDays.forEach(function (d) {
+      accordions.push(radarAccordion(longDate(d) + ' (' + byDate[d].length + ' Onaylı)', byDate[d], d));
     });
     listsBox.replaceChildren.apply(listsBox, accordions);
 
     if (reservedCount > 0) {
-      noteEl.textContent = 'Önümüzdeki 30 günde ayrıca ' + reservedCount + ' adet Rezerve sipariş var; onaylandığında öneri listesine eklenecek.';
+      noteEl.textContent = '+' + reservedCount + ' Rezerve sipariş takipte (onaylanınca listeye eklenir).';
       noteEl.hidden = false;
     } else {
       noteEl.hidden = true;
@@ -3453,12 +3429,11 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
 
   function cardChips(order) {
     var chips = el('div', 'chips');
-    var when = shortDate(order.date) || 'Tarih yok';
-    append(chips, el('span', 'chip', '' + when + (order.time ? ' · ' + order.time : '')));
+    // Tarih kartın üstündeki gün başlığında, durum kart başlığında yazar; burada tekrarlanmaz.
+    // Yalnızca saat (varsa) ya da eksik tarih uyarısı gösterilir.
+    if (!order.date) append(chips, el('span', 'chip warnchip', 'Tarih yok'));
+    else if (order.time) append(chips, el('span', 'chip', 'Saat ' + order.time));
     if (order.cruise) append(chips, el('span', 'chip cruise', 'Cruise'));
-    if (order.status) {
-      append(chips, el('span', 'chip st st-' + order.status, STATUS_LABELS[order.status] || order.status));
-    }
     var qv = order.waybill.qv_id || order.id;
     if (qv) append(chips, el('span', 'chip qv', 'QV ID: ' + qv));
     if (order.changes.length) append(chips, el('span', 'chip changed', 'Değişti'));
@@ -3471,6 +3446,7 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
   function orderWarnings(order) {
     if (INACTIVE_STATUSES[order.status]) return [];
     var notes = [];
+    if (!STATUS_LABELS[order.status]) notes.push(order.status ? 'Bilinmeyen durum' : 'Durum bilgisi yok');
     var items = order.dr_form.equipment;
     if (!items.length && order.status !== 'reserved') notes.push('Ekipman listesi boş');
     var rx = items.filter(function (e) { return /\bRX\b/.test(e.item) && /^\d+$/.test(e.quantity); })[0];
@@ -3997,7 +3973,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
       var primary = el('div', 'primary');
       if (tab === 'archive') {
         var doneBadge = el('div', 'btn-done-status', '✓ Tamamlandı (' + (cardKind === 'return' ? 'İade Alındı' : 'Teslim Edildi') + ')');
-        doneBadge.style.cssText = 'padding: 10px 14px; text-align: center; font-weight: 700; font-size: 13.5px; color: #4ADE80; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(74, 222, 128, 0.3); border-radius: 12px;';
         append(primary, doneBadge);
       } else {
         append(primary, remoteButton(order, key, tab === 'deliveries' ? 'delivered' : 'returned'));
@@ -4530,9 +4505,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     var btn = $('#btn-theme');
     if (btn) btn.replaceChildren(el('span', 'nav-lbl'), el('span', '', ''));
     if (btn) { var lbl = btn.firstChild; lbl.appendChild(svgIcon(theme === 'dark' ? 'sun' : 'moon', 17)); lbl.appendChild(el('span', '', theme === 'dark' ? 'Gündüz Teması' : 'Gece Teması')); }
-    document.querySelectorAll('[data-theme-pick]').forEach(function (b) {
-      b.setAttribute('aria-pressed', b.getAttribute('data-theme-pick') === theme ? 'true' : 'false');
-    });
   }
 
   function toggleTheme() {
@@ -7463,7 +7435,8 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
         selectTab(state.tab === 'deliveries' ? 'returns' : 'deliveries', true);
       });
     });
-    $('#tab-prep').addEventListener('click', function () { openPrepMode(state.tomorrow); });
+    // Hazırlık: seçili günü (Bugün / Yarın / tarih) açar; "Tümü"nde yarını
+    $('#tab-prep').addEventListener('click', function () { openPrepMode(viewDate() || state.tomorrow); });
     var tabCal = $('#tab-calendar');
     if (tabCal) tabCal.addEventListener('click', function () { openQuietvoxCalendar(); });
 
@@ -7476,16 +7449,8 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     });
 
     $('#btn-refresh').addEventListener('click', function () { loadData(true); flushOfflineQueue(); });
-    document.querySelectorAll('[data-theme-pick]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        lsWrite(LS_THEME, b.getAttribute('data-theme-pick'));
-        applyTheme();
-      });
-    });
     $('#btn-settings').addEventListener('click', function () { closeDrawer(false); openSettings(); });
     $('#btn-report').addEventListener('click', function () { closeDrawer(false); openReport(); });
-    $('#btn-drawer-prep').addEventListener('click', function () { closeDrawer(false); openPrepMode(state.tomorrow); });
-    $('#btn-drawer-calendar').addEventListener('click', function () { closeDrawer(false); openQuietvoxCalendar(); });
     $('#btn-update-now').addEventListener('click', applyAppUpdate);
 
     // Kanıt Fotoğrafı Lightbox
@@ -7562,7 +7527,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
 
     // Araçlar ve toplu seçim
     $('#btn-select').addEventListener('click', function () { setSelecting(!state.selecting); });
-    $('#btn-prep').addEventListener('click', function () { openPrepMode(viewDate() || state.tomorrow); });
     $('#btn-tomorrow-prep').addEventListener('click', function () { openPrepMode(state.tomorrow); });
     $('#btn-summary').addEventListener('click', openSummary);
     $('#btn-route').addEventListener('click', openRoute);
@@ -7580,13 +7544,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
         if (state.filter === 'overdue') setState({ filter: 'today', filterChosen: true });
         setState({ hotel: '', agency: '' });
         selectTab(tab, false);
-        closeDrawer(false);
-      });
-    });
-    document.querySelectorAll('[data-nav-filter]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        setState({ filter: btn.getAttribute('data-nav-filter'), filterChosen: true });
-        render(true);
         closeDrawer(false);
       });
     });
