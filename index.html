@@ -165,14 +165,14 @@ svg.ic-svg { flex: none; display: inline-block; vertical-align: middle; }
 
 .btn, .kpi-half, .filter, .qbtn, .check, .tool, .tab, .chk-item,
 .note-chip, .tomorrow-line, .prep-radar-item, .prep-radar-done-btn,
-.icon-btn, .theme-seg-btn, .btn-prep-link, .btn-pack-print {
+.icon-btn, .btn-prep-link, .btn-pack-print {
   transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, border-color 0.16s ease;
   touch-action: manipulation;
 }
 .btn:active, .kpi-half:active, .filter:active, .qbtn:active, .check:active,
 .tool:active, .tab:active, .chk-item:active, .note-chip:active,
 .tomorrow-line:active, .prep-radar-item:active, .prep-radar-done-btn:active,
-.icon-btn:active, .theme-seg-btn:active, .btn-prep-link:active, .btn-pack-print:active {
+.icon-btn:active, .btn-prep-link:active, .btn-pack-print:active {
   transform: scale(0.98);
 }
 
@@ -246,35 +246,6 @@ details.more[open] > .more-body,
   text-decoration: none;
 }
 .icon-btn:hover { background: var(--surface-muted); }
-.icon-btn.loading svg { animation: spin 0.8s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-
-.theme-switch {
-  display: inline-flex;
-  padding: 2px;
-  border-radius: 10px;
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
-  gap: 2px;
-}
-.theme-seg-btn {
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border-radius: 8px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-soft);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.theme-seg-btn[aria-pressed="true"] {
-  background: var(--surface);
-  color: var(--gold);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.10);
-}
 
 /* ==========================================================================
    4) ANA YERLEŞİM & KATMAN 2: BÜTÜNLEŞİK KPI + İNCE ŞERİTLER
@@ -468,7 +439,7 @@ main {
 .prep-radar-acc summary::-webkit-details-marker { display: none; }
 .prep-radar-acc summary .cnt { font-size: 11.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--info-bg); color: var(--info-ink); }
 .prep-radar-items { display: grid; gap: 6px; padding: 0 10px 10px; }
-.prep-radar-row { display: flex; align-items: stretch; gap: 6px; }
+.prep-radar-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .prep-radar-item {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   flex: 1 1 auto; min-width: 0; min-height: 42px; text-align: left;
@@ -477,7 +448,6 @@ main {
 .prep-radar-item-main { min-width: 0; flex: 1; }
 .prep-radar-item-title { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .prep-radar-item-sub { font-size: 12px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.prep-radar-item-date { flex: none; font-size: 11.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: var(--warn-bg); color: var(--warn-ink); }
 .prep-radar-done-btn {
   flex: none; min-height: 42px; padding: 0 10px; border-radius: 8px;
   border: 1px solid var(--border); background: var(--surface); color: var(--ink);
@@ -490,8 +460,6 @@ main {
 /* ==========================================================================
    5) KATMAN 3: KOMPAKT ARAMA & FİLTRE ÇUBUĞU
    ========================================================================== */
-#reminder { display: none; }
-
 /* iOS Segmented Control (Bugün / Yarın / Tümü) */
 .filters {
   display: grid;
@@ -589,13 +557,13 @@ main {
   padding: 0 10px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
 }
 .tool[aria-pressed="true"] { background: var(--gold); color: #FFFFFF; border-color: var(--gold); }
+@media (max-width: 520px) { .tool { padding: 0 8px; } }  /* 4 araç telefonda tek satıra sığar */
 .btn-clear-filters {
   height: 36px; border-radius: 10px; border: 1px solid var(--err-border);
   background: var(--err-bg); color: var(--err-ink); font-size: 12.5px; font-weight: 700; cursor: pointer;
   padding: 0 10px; display: inline-flex; align-items: center; gap: 5px;
 }
 .btn-clear-filters[hidden] { display: none; }
-.hotels:empty { display: none; }
 
 /* ==========================================================================
    6) KATMAN 4: EDİTORYAL KARTLAR, PAKET MODU, MODALLAR & SABİT ALT BAR
@@ -694,8 +662,6 @@ main {
   background: var(--surface-alt); color: var(--ink);
   font-weight: 700; font-size: 13.5px; text-decoration: none; cursor: pointer; white-space: nowrap;
 }
-.btn-call { background: var(--electric); border-color: var(--electric); color: #FFFFFF; }
-.btn-wa { background: var(--whatsapp); border-color: var(--whatsapp); color: #FFFFFF; }
 .btn-ghost { background: var(--surface-alt); border-color: var(--border); color: var(--ink); }
 .btn-print { background: var(--gold); border-color: var(--gold); color: #FFFFFF; width: 100%; min-height: 44px; font-size: 14.5px; font-weight: 700; }
 .btn-link {
@@ -704,6 +670,11 @@ main {
 }
 
 .primary { margin-top: 6px; }
+/* Arşiv kartı "Tamamlandı" durumu: tema renkleriyle (açık temada da okunur kontrast) */
+.btn-done-status {
+  padding: 10px 14px; text-align: center; font-weight: 700; font-size: 13.5px; border-radius: 12px;
+  color: var(--ok); background: var(--ok-bg); border: 1px solid var(--ok-border);
+}
 .check {
   width: 100%; min-height: 44px; border-radius: 10px;
   border: 1px solid var(--border); background: var(--surface-alt); color: var(--ink);
@@ -870,6 +841,7 @@ body.selecting main { padding-bottom: calc(250px + env(safe-area-inset-bottom));
 .nav-item {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px;
   padding: 0 12px; border-radius: 10px; border: 0; background: transparent; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; color: var(--ink);
+  text-decoration: none;
 }
 .nav-item .nav-lbl { display: inline-flex; align-items: center; gap: 9px; }
 .nav-item:hover { background: var(--surface-alt); }
@@ -878,7 +850,6 @@ body.selecting main { padding-bottom: calc(250px + env(safe-area-inset-bottom));
 :root[data-theme="dark"] .nav-item[aria-current="true"] { color: var(--gold); }
 .nav-item.warn { color: var(--coral); }
 .nav-item.warn[hidden] { display: none; }
-.nav-days { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 4px; }
 .drawer-foot { margin-top: auto; padding: 14px 6px 0; font-size: 12px; color: var(--ink-soft); }
 
 dialog.dlg {
@@ -901,8 +872,6 @@ dialog.dlg::backdrop { background: rgba(15, 17, 23, 0.55); -webkit-backdrop-filt
 .print-modes { display: grid; gap: 10px; }
 .print-mode { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
 .print-mode small { grid-column: 1 / -1; margin-top: -4px; font-size: 12px; color: var(--ink-soft); }
-.print-choice { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
-.print-row { margin-top: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .pw-section { display: grid; gap: 10px; margin: 2px 0 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-alt); }
 .pw-section h3 { margin: 0; font-size: 14.5px; }
 .pw-section.urgent { border-color: var(--err-border); }
@@ -1052,7 +1021,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
   gap: 6mm;
 }
 .wb-head .wb-title { font-family: var(--font-head); font-weight: 800; font-size: 24pt; letter-spacing: 0.02em; }
-.wb-head .wb-kind { font-size: 12pt; font-weight: 700; white-space: nowrap; }
 .wb-grid {
   flex: 1 1 auto;
   min-height: 0;
@@ -1090,7 +1058,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
 .wb-grid > .last { border-bottom: 0; }
 .wb-in { width: 100%; overflow-wrap: anywhere; }
 .wb-in .big { font-size: 1.45em; font-weight: 800; font-family: var(--font-head); line-height: 1.1; }
-.wb-in .huge { font-size: 2.1em; font-weight: 800; font-family: var(--font-head); line-height: 1.05; letter-spacing: 0.02em; }
 .wb-in .line { margin-top: 0.12em; }
 .wb-in .tel { margin-top: 0.3em; font-weight: 700; }
 
@@ -1216,35 +1183,8 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
 .sig .sig-lines span:first-child { flex: 0 0 34%; }
 
 /* ==========================================================================
-   8g) UYGULAMA İÇİ TÜRKÇE SESLİ ASİSTAN (VOICE COMMAND & ASSISTANT)
-   Üst çubuk butonu, mikrofon nabız animasyonu ve cam bilgi kartı
+   8g) UYGULAMA İÇİ TÜRKÇE SESLİ ASİSTAN — cam bilgi kartı
    ========================================================================== */
-.btn-voice-top {
-  border-color: rgba(212, 175, 55, 0.65) !important;
-  color: #FDE68A !important;
-}
-.btn-voice-top:active {
-  background: rgba(212, 175, 55, 0.20) !important;
-}
-.btn-voice-top.listening {
-  border-color: #EF4444 !important;
-  background: rgba(220, 38, 38, 0.35) !important;
-  box-shadow: 0 0 14px rgba(239, 68, 68, 0.6) !important;
-  animation: voicePulse 1.2s infinite alternate ease-in-out;
-}
-@media (max-width: 430px) {
-  .btn-voice-top .btn-text { display: none !important; }
-}
-
-/* Yüzen mikrofon butonu butonları kapatmaması için gizlendi (Komuta Merkezi ve Üst Çubuk butonları aktiftir) */
-.btn-voice-fab {
-  display: none !important;
-}
-@keyframes voicePulse {
-  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5), 0 8px 24px rgba(220, 38, 38, 0.4); }
-  100% { transform: scale(1.08); box-shadow: 0 0 0 14px rgba(239, 68, 68, 0), 0 16px 36px rgba(212, 175, 55, 0.6); }
-}
-
 /* Sesli Asistan Dinleme Cam Bilgi Kartı */
 .voice-overlay {
   position: fixed;
@@ -1373,7 +1313,7 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     color: #000 !important;
   }
   /* Açılış ekranı, sesli asistan butonu, takvim, fotoğraf, hazırlık radarı ve arka plan ışık küreleri baskıda kesinlikle görünmez */
-  #qv-splash, .qv-splash, .ambient-orbs, .btn-voice-fab, .voice-overlay, #photo-lightbox, #qv-calendar-modal, #update-banner, #prep-radar { display: none !important; visibility: hidden !important; }
+  .voice-overlay, #photo-lightbox, #qv-calendar-modal, #update-banner, #prep-radar { display: none !important; visibility: hidden !important; }
   /* Yazdırma alanı doluysa uygulama arayüzünü tümüyle gizle */
   body.has-print > *:not(#print-root) { display: none !important; }
   body.has-print #print-root {
@@ -1414,7 +1354,7 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
   .sheet-wrap.doc-break { break-after: page !important; page-break-after: always !important; }
   .sheet-wrap.doc-break:last-child,
   .sheet-wrap.doc-break:only-child { break-after: auto !important; page-break-after: auto !important; }
-  .glass, .card, .daypanel, .tabs {
+  .glass, .card, .tabs {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     box-shadow: none !important;
@@ -2009,11 +1949,7 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
 }
 .cal-more-badge:hover { background: #CBD5E1; }
 
-/* ---- Takvim: telefon ekranı (< 768px) — Seçenek B: Tam Ölçekli 7 Sütunlu Aylık Izgara + "+N daha" ----
-   LEGACY MOBİL AY GÖRÜNÜMÜ YEDEĞİ (CSS):
-   Eski dikey kart görünümüne dönmek için aşağıdaki @media bloğunu
-   `.qv-cal-grid-header { display: none; } .qv-cal-days { display: flex; flex-direction: column; ... }`
-   biçiminde değiştirebilirsiniz (bkz. MODEL_BRIDGE.md). */
+/* ---- Takvim: telefon ekranı (< 768px) — Seçenek B: Tam Ölçekli 7 Sütunlu Aylık Izgara + "+N daha" ---- */
 @media (max-width: 767px) {
   .qv-cal-modal { padding: 0 !important; }
   .qv-cal-container {
@@ -2095,10 +2031,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
 .sheet-wrap *,
 .sheet,
 .sheet *,
-.wb-sheet,
-.wb-sheet *,
-.dr-sheet,
-.dr-sheet *,
 .sum-sheet,
 .sum-sheet * {
   box-sizing: border-box !important;
@@ -2117,11 +2049,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     <div class="brand-sub" id="brand-sub"><span id="live-date-time">--:--</span> · <span id="updated">Güncel: —</span></div>
   </div>
   <div class="top-actions">
-    <div class="theme-switch" id="theme-switch" role="group" aria-label="Tema seçici">
-      <button type="button" class="theme-seg-btn" data-theme-pick="light" aria-pressed="true" aria-label="Gündüz Teması" title="Gündüz Teması"><svg class="ic-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg></button>
-      <button type="button" class="theme-seg-btn" data-theme-pick="dark" aria-pressed="false" aria-label="Gece Teması" title="Gece Teması"><svg class="ic-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
-    </div>
-    <a class="icon-btn" id="btn-share-version" href="https://wa.me/?text=Quietvox%20Sipari%C5%9F%20Takip" target="_blank" rel="noopener noreferrer" aria-label="Sürümü Paylaş" title="Sürümü Paylaş"><svg class="ic-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg></a>
     <button type="button" class="icon-btn" id="btn-refresh" aria-label="Verileri yenile" title="Yenile"><svg class="ic-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
     <button type="button" class="icon-btn" id="btn-menu" aria-label="Menüyü aç" aria-controls="drawer" aria-expanded="false" title="Menü"><svg class="ic-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg></button>
   </div>
@@ -2139,18 +2066,10 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
   <button type="button" class="nav-item" id="nav-returns" data-nav-tab="returns"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg> Alınacaklar</span><b id="nav-n-returns">0</b></button>
   <button type="button" class="nav-item" id="nav-archive" data-nav-tab="archive"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg> Önceden Alınanlar</span><b id="nav-n-archive">0</b></button>
   <button type="button" class="nav-item warn" id="nav-overdue" hidden><span class="nav-lbl"><svg class="ic-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Geciken iadeler</span><b id="nav-n-overdue">0</b></button>
-  <button type="button" class="nav-item" id="btn-drawer-prep"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg> Çanta Hazırlık Modu</span></button>
-  <button type="button" class="nav-item" id="btn-drawer-calendar"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Quietvox Takvim</span></button>
   <div class="drawer-sec">Saha Yardımcıları</div>
   <button type="button" class="nav-item" id="btn-voice-cmd"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg> Sesli Komut</span></button>
   <button type="button" class="nav-item" id="btn-speak" aria-pressed="false"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg> Sesli Dinle</span></button>
   <button type="button" class="nav-item" id="btn-day-remind"><span class="nav-lbl"><svg class="ic-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> Hatırlatıcı Kur</span></button>
-  <div class="drawer-sec">Gün</div>
-  <div class="nav-days">
-    <button type="button" class="filter" data-nav-filter="today">Bugün</button>
-    <button type="button" class="filter" data-nav-filter="tomorrow">Yarın</button>
-    <button type="button" class="filter" data-nav-filter="all">Tümü</button>
-  </div>
   <div class="drawer-sec">Ayarlar</div>
   <button type="button" class="nav-item" id="btn-theme"><span class="nav-lbl"><svg class="ic-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg> Gece Teması</span></button>
   <div class="drawer-sec">Yazı boyutu</div>
@@ -2162,6 +2081,7 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
   <div class="drawer-sec">Diğer</div>
   <button type="button" class="nav-item" id="btn-report"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> Aylık rapor (Excel)</span></button>
   <button type="button" class="nav-item" id="btn-settings"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> Quietvox bağlantısı</span></button>
+  <a class="nav-item" id="btn-share-version" href="https://wa.me/?text=Quietvox%20Sipari%C5%9F%20Takip" target="_blank" rel="noopener noreferrer"><span class="nav-lbl"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg> Sürümü Paylaş</span></a>
   <div class="drawer-foot" id="drawer-foot"></div>
 </nav>
 
@@ -2218,13 +2138,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     <p class="prep-radar-note" id="prep-radar-note" hidden></p>
   </section>
 
-  <!-- Yarın hatırlatıcısı (uyumluluk için gizli) -->
-  <section class="glass reminder" id="reminder" aria-labelledby="rem-h">
-    <h2 id="rem-h">Yarın Hatırlatıcısı</h2>
-    <p class="rem-date" id="rem-date"></p>
-    <div class="rem-rows" id="rem-rows"></div>
-  </section>
-
   <!-- SABİT ALT NAVİGASYON BARI -->
   <div class="tabs" role="tablist" aria-label="Sipariş türü">
     <button type="button" class="tab" role="tab" id="tab-deliveries" data-tab="deliveries" aria-controls="list" aria-selected="true">
@@ -2277,14 +2190,11 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     <div class="tool-strip">
       <button type="button" class="tool" id="btn-group-hotel" aria-pressed="false"><svg class="ic-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg> Otele Göre Grupla</button>
       <button type="button" class="tool" id="btn-select" aria-pressed="false"><svg class="ic-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Seç</button>
-      <button type="button" class="tool" id="btn-prep"><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg> Hazırlık</button>
       <button type="button" class="tool" id="btn-summary"><svg class="ic-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> Özet</button>
       <button type="button" class="tool" id="btn-route"><svg class="ic-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg> Rota</button>
       <button type="button" class="btn-clear-filters" id="btn-clear-filters" hidden><svg class="ic-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> Temizle</button>
     </div>
   </div>
-
-  <div class="hotels" id="hotels" role="group" aria-label="Otel filtresi" hidden></div>
 
   <!-- KATMAN 4: SİPARİŞ LİSTESİ -->
   <div class="list" id="list" role="tabpanel" aria-labelledby="tab-deliveries" tabindex="-1">
@@ -2500,6 +2410,11 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
   };
   var openDetails = {};    // açık ayrıntı panelleri (yeniden çizimde korunur)
   var lastSignature = '';  // gereksiz yeniden çizimi önlemek için
+  // Veri imzası yalnızca yeni veri yüklenince (state.data nesnesi değişince) hesaplanır;
+  // ~1,2 MB'lık data.json her çizimde yeniden serileştirilmez.
+  var dataSigFor = null;
+  var dataSig = '';
+  var lastDataSig = null;
   var loading = false;
   var lastLoadAt = 0;
   var toastTimer = 0;
@@ -2988,7 +2903,14 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     }
     if (state.filter === 'overdue') return tab === 'returns' ? overdueReturns() : [];
     var day = viewDate();
-    return day ? ordersOn(tab, day) : upcomingOrders(tab);
+    return day ? ordersOn(tab, day) : undatedOrders(tab).concat(upcomingOrders(tab));
+  }
+
+  // Tarihi boş bekleyen siparişler hiçbir güne düşmez; "Tümü"nde en üstte "Tarihi belli değil"
+  // başlığı ve "Tarih yok" uyarısıyla gösterilir (sessizce kaybolmasın). Sayaçların kapsamı
+  // (bugünden itibaren, Kapı 4 ile aynı) değişmez.
+  function undatedOrders(tab) {
+    return ordersOf(tab).filter(function (o) { return !o.date; });
   }
 
   function hotelOf(order) {
@@ -3059,18 +2981,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     if (rxTx > 0) return rxTx;
     var pax = parseInt((order.dr_form && order.dr_form.clients) || '', 10);
     return (!isNaN(pax) && pax > 0) ? pax : 0;
-  }
-
-  // Görünümdeki oteller: [ad, sipariş sayısı], çoktan aza
-  function hotelCounts(tab) {
-    var counts = {};
-    dateOrdersFor(tab).forEach(function (o) {
-      var name = hotelOf(o);
-      counts[name] = (counts[name] || 0) + 1;
-    });
-    return Object.keys(counts)
-      .map(function (name) { return [name, counts[name]]; })
-      .sort(function (a, b) { return b[1] - a[1] || a[0].localeCompare(b[0], 'tr'); });
   }
 
   function filteredOrders() {
@@ -3227,45 +3137,8 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     }));
   }
 
-  function hotelSummary(orders) {
-    var names = [];
-    orders.forEach(function (o) {
-      var n = o.location_name || o.title || EMPTY;
-      if (names.indexOf(n) === -1) names.push(n);
-    });
-    return names.join(', ');
-  }
-
-  function reminderRow(tab, icon, label) {
-    var orders = ordersOn(tab, state.tomorrow);
-    var row = el('button', 'rem-row' + (orders.length === 0 ? ' zero' : ''));
-    row.type = 'button';
-    var text = el('span', 'rem-text');
-    append(text,
-      el('span', 'rem-title', icon + ' ' + label),
-      el('br'),
-      el('span', 'rem-hotels', orders.length ? hotelSummary(orders) : 'Yarın için kayıt yok')
-    );
-    append(row, el('span', 'rem-count', orders.length), text, el('span', 'rem-arrow', '›'));
-    row.setAttribute('aria-label', 'Yarın ' + label.toLowerCase() + ': ' + orders.length + ' sipariş. Listeyi aç.');
-    row.addEventListener('click', function () {
-      setState({ tab: tab, filter: 'tomorrow', filterChosen: true });
-      render(true);
-      $('#list').scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
-    });
-    return row;
-  }
-
   function reducedMotion() {
     return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  }
-
-  function renderReminder() {
-    $('#rem-date').textContent = longDate(state.tomorrow);
-    $('#rem-rows').replaceChildren(
-      reminderRow('deliveries', '📦', 'Verilecek'),
-      reminderRow('returns', '🔄', 'Alınacak')
-    );
   }
 
   function renderTabsAndFilters() {
@@ -3309,26 +3182,12 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     $('#nav-overdue').hidden = overdueCount === 0;
     $('#nav-n-overdue').textContent = overdueCount;
     $('#nav-overdue').setAttribute('aria-current', state.filter === 'overdue' ? 'true' : 'false');
-    document.querySelectorAll('[data-nav-filter]').forEach(function (btn) {
-      btn.setAttribute('aria-pressed', state.filter === btn.getAttribute('data-nav-filter') ? 'true' : 'false');
-    });
 
     var picked = state.filter === 'date';
     $('#date-pick').classList.toggle('active', picked);
     $('#date-label').textContent = picked ? longDate(state.date)
       : (state.filter === 'overdue' ? 'Geciken iadeler' : 'Tarih seç');
     $('#date-input').value = viewDate() || state.today;
-  }
-
-  function hotelChip(label, name, count) {
-    var chip = el('button', 'hotel-chip', label + ' (' + count + ')');
-    chip.type = 'button';
-    chip.setAttribute('aria-pressed', state.hotel === name ? 'true' : 'false');
-    chip.addEventListener('click', function () {
-      setState({ hotel: state.hotel === name ? '' : name });
-      render(true);
-    });
-    return chip;
   }
 
   function renderHotels() {
@@ -3439,7 +3298,7 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     append(main,
       el('div', 'prep-radar-item-title', hotel),
       el('div', 'prep-radar-item-sub', '#' + qv + (client ? ' · ' + client : '') + pax));
-    append(row, main, el('span', 'prep-radar-item-date', shortDate(order.date)));
+    append(row, main);
     row.addEventListener('click', function () { openCalendarOrderDetail({ type: 'deliveries', order: order }); });
 
     var prepared = isOrderLocallyPrepared(order);
@@ -3454,10 +3313,17 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     return append(wrap, row, doneBtn);
   }
 
-  function radarAccordion(titleText, list, openByDefault) {
+  // Radar listeleri varsayılan kapalıdır (ekranı kaplamasın); kullanıcının açtığı liste,
+  // radar her çizimde yeniden kurulsa da açık kalır.
+  var radarOpen = {};
+  function radarAccordion(titleText, list, openKey) {
     var det = document.createElement('details');
     det.className = 'prep-radar-acc';
-    if (openByDefault) det.open = true;
+    det.open = radarOpen[openKey] === true;
+    det.addEventListener('toggle', function () {
+      if (det.open) radarOpen[openKey] = true;
+      else delete radarOpen[openKey];
+    });
     var sum = document.createElement('summary');
     append(sum, el('span', '', titleText), el('span', 'cnt', String(list.length)));
     det.appendChild(sum);
@@ -3517,23 +3383,23 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     });
     var peakCount = byDate[peakDay].length;
 
-    $('#prep-radar-pill').textContent = busyDays.length + ' Yoğun Gün · En Çok ' + peakCount;
+    $('#prep-radar-pill').textContent = busyDays.length + ' yoğun gün';
     $('#prep-radar-msg').textContent =
-      'Yoğun Gün Uyarısı: ' + longDate(peakDay) + ' tarihinde toplam ' + peakCount +
-      ' adet Onaylı sipariş var! Son güne sıkışmamak için bu güne ait siparişleri bugünden hazırlamaya başlayabilirsiniz.';
+      'En yoğun gün ' + longDate(peakDay) + ': ' + peakCount + ' onaylı sipariş. Önceden hazırlamaya başlayabilirsiniz.';
 
     var accordions = [];
     var tomorrowConfirmed = (byDate[ranges.tomorrow] || []).slice();
     if (tomorrowConfirmed.length > 0 && busyDays.indexOf(ranges.tomorrow) === -1) {
-      accordions.push(radarAccordion('Yarın Teslim Edilecek Onaylı Siparişler', tomorrowConfirmed, true));
+      accordions.push(radarAccordion('Yarın · ' + longDate(ranges.tomorrow) + ' (' + tomorrowConfirmed.length + ' Onaylı)',
+        tomorrowConfirmed, 'yarin:' + ranges.tomorrow));
     }
-    busyDays.forEach(function (d, idx) {
-      accordions.push(radarAccordion(longDate(d) + ' (' + byDate[d].length + ' Onaylı)', byDate[d], idx === 0));
+    busyDays.forEach(function (d) {
+      accordions.push(radarAccordion(longDate(d) + ' (' + byDate[d].length + ' Onaylı)', byDate[d], d));
     });
     listsBox.replaceChildren.apply(listsBox, accordions);
 
     if (reservedCount > 0) {
-      noteEl.textContent = 'Önümüzdeki 30 günde ayrıca ' + reservedCount + ' adet Rezerve sipariş var; onaylandığında öneri listesine eklenecek.';
+      noteEl.textContent = '+' + reservedCount + ' Rezerve sipariş takipte (onaylanınca listeye eklenir).';
       noteEl.hidden = false;
     } else {
       noteEl.hidden = true;
@@ -3563,12 +3429,11 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
 
   function cardChips(order) {
     var chips = el('div', 'chips');
-    var when = shortDate(order.date) || 'Tarih yok';
-    append(chips, el('span', 'chip', '' + when + (order.time ? ' · ' + order.time : '')));
+    // Tarih kartın üstündeki gün başlığında, durum kart başlığında yazar; burada tekrarlanmaz.
+    // Yalnızca saat (varsa) ya da eksik tarih uyarısı gösterilir.
+    if (!order.date) append(chips, el('span', 'chip warnchip', 'Tarih yok'));
+    else if (order.time) append(chips, el('span', 'chip', 'Saat ' + order.time));
     if (order.cruise) append(chips, el('span', 'chip cruise', 'Cruise'));
-    if (order.status) {
-      append(chips, el('span', 'chip st st-' + order.status, STATUS_LABELS[order.status] || order.status));
-    }
     var qv = order.waybill.qv_id || order.id;
     if (qv) append(chips, el('span', 'chip qv', 'QV ID: ' + qv));
     if (order.changes.length) append(chips, el('span', 'chip changed', 'Değişti'));
@@ -3581,6 +3446,7 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
   function orderWarnings(order) {
     if (INACTIVE_STATUSES[order.status]) return [];
     var notes = [];
+    if (!STATUS_LABELS[order.status]) notes.push(order.status ? 'Bilinmeyen durum' : 'Durum bilgisi yok');
     var items = order.dr_form.equipment;
     if (!items.length && order.status !== 'reserved') notes.push('Ekipman listesi boş');
     var rx = items.filter(function (e) { return /\bRX\b/.test(e.item) && /^\d+$/.test(e.quantity); })[0];
@@ -3590,31 +3456,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     }
     if (!order.waybill.tour_manager_phone) notes.push('Rehber telefonu yok');
     return notes;
-  }
-
-  function cardMeta(order) {
-    var dl = el('dl', 'meta');
-    [
-      ['Müşteri', clientName(order)],
-      ['Kişi sayısı', order.dr_form.clients],
-      ['Rehber', order.waybill.tour_manager_name]
-    ].forEach(function (pair) {
-      append(dl, el('dt', '', pair[0]), el('dd', '', orDash(pair[1])));
-    });
-    return dl;
-  }
-
-  // "Ara" ve "WhatsApp": yalnızca rehber telefonu varsa
-  function cardPhoneActions(order) {
-    var phone = normalizePhone(order.waybill.tour_manager_phone);
-    if (!phone) return el('div', 'no-phone', 'Rehber telefonu yok');
-    var who = order.waybill.tour_manager_name || 'rehber';
-    var box = el('div', 'actions');
-    var call = linkButton('btn-call', 'Ara', 'tel:+' + phone, false);
-    call.setAttribute('aria-label', 'Rehberi ara: ' + who);
-    var wa = linkButton('btn-wa', 'WhatsApp', 'https://wa.me/' + phone, true);
-    wa.setAttribute('aria-label', 'WhatsApp ile yaz: ' + who);
-    return append(box, call, wa);
   }
 
   function checkButton(key, field, label, card) {
@@ -3849,37 +3690,50 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     return append(box, table);
   }
 
-  function cardDetails(order, key) {
-    var w = order.waybill;
-    var f = order.dr_form;
+  // Ayrıntılar gövdesi kart İLK AÇILDIĞINDA kurulur (önceden açık bırakılmışsa hemen): kapalı
+  // kartlar için yüzlerce görünmez düğüm üretilmez (arşivde 234 kart ≈ 45 bin düğüm idi).
+  // fillTop(body): kartın işlem düğmelerini gövdenin başına ekler (buildCard verir).
+  function cardDetails(order, key, fillTop) {
     var details = el('details', 'more');
     details.open = openDetails[key] === true;
-    details.addEventListener('toggle', function () {
-      if (details.open) openDetails[key] = true;
-      else delete openDetails[key];
-    });
     var sum = document.createElement('summary');
     var chev = svgIcon('chevDown', 16);
     chev.classList.add('more-chev');
     append(sum, el('span', '', 'Ayrıntılar'), chev);
-    append(details, sum);
-
     var body = el('div', 'more-body');
-    var dates = el('div', 'pairs');
-    append(dates, simpleField('Tur başlangıç', shortDate(w.tour_start)), simpleField('Tur bitiş', shortDate(w.tour_end)));
-    var refs = el('div', 'pairs');
-    append(refs, simpleField('Referans', w.tour_reference || f.reference), simpleField('Grup sayısı', f.groups));
-    var extra = el('div', 'pairs');
-    append(extra, simpleField('Anlatım dili', f.instruction_language), simpleField('Rehber telefonu', w.tour_manager_phone));
+    append(details, sum, body);
 
-    append(body,
-      addressField('Teslimat adresi', w.delivery_location, w.delivery_phone),
-      addressField('İade adresi', w.return_location, ''),
-      dates, refs, extra,
-      order.title ? simpleField('Kayıt başlığı', order.title) : null,
-      equipmentTable(f)
-    );
-    return append(details, body);
+    var built = false;
+    function build() {
+      if (built) return;
+      built = true;
+      var w = order.waybill;
+      var f = order.dr_form;
+      var dates = el('div', 'pairs');
+      append(dates, simpleField('Tur başlangıç', shortDate(w.tour_start)), simpleField('Tur bitiş', shortDate(w.tour_end)));
+      var refs = el('div', 'pairs');
+      append(refs, simpleField('Referans', w.tour_reference || f.reference), simpleField('Grup sayısı', f.groups));
+      var extra = el('div', 'pairs');
+      append(extra, simpleField('Anlatım dili', f.instruction_language), simpleField('Rehber telefonu', w.tour_manager_phone));
+      append(body,
+        addressField('Teslimat adresi', w.delivery_location, w.delivery_phone),
+        addressField('İade adresi', w.return_location, ''),
+        dates, refs, extra,
+        order.title ? simpleField('Kayıt başlığı', order.title) : null,
+        equipmentTable(f)
+      );
+      if (fillTop) fillTop(body);
+    }
+    details.addEventListener('toggle', function () {
+      if (details.open) {
+        openDetails[key] = true;
+        build();
+      } else {
+        delete openDetails[key];
+      }
+    });
+    if (details.open) build();
+    return details;
   }
 
   // Kartın tek satırlık özeti: müşteri · kişi sayısı · rehber
@@ -4052,116 +3906,116 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
       }
     }
 
-    // Saha Özelliği 2: Kayıtlı Teslim Kanıt Notu varsa kartta göster
-    var savedNote = str(markOf(key).note);
-    var noteBar = null;
-    if (savedNote) {
-      noteBar = el('div', 'delivery-note-bar');
-      var editBtn = el('button', '', 'Düzenle');
-      editBtn.type = 'button';
-      editBtn.addEventListener('click', function () { openNoteEditDialog(order, key); });
-      append(noteBar, el('span', '', 'Teslim Notu: ' + savedNote), editBtn);
-    }
-
-    // Saha Özelliği 2: Kanıt Fotoğrafı Çekimi & Kart Önizlemesi
-    var photoSec = el('div', 'card-photo-sec');
-    var photoInput = el('input');
-    photoInput.type = 'file';
-    photoInput.accept = 'image/*';
-    photoInput.setAttribute('capture', 'environment');
-    photoInput.style.display = 'none';
-    photoInput.addEventListener('change', function (ev) {
-      if (ev.target.files && ev.target.files[0]) {
-        processEvidencePhoto(ev.target.files[0], order, tab);
+    // Ayrıntılar: tüm aksiyon butonları (Hazırlandı, Fotoğraf, Ara, WhatsApp, Harita, Yazdır, Hatırlatıcı) ve detaylar.
+    // Gövde kart ilk açıldığında kurulur (cardDetails); kurulum sırası öncekiyle aynıdır.
+    var details = cardDetails(order, key, function (moreBody) {
+      // Saha Özelliği 2: Kayıtlı Teslim Kanıt Notu varsa kartta göster
+      var savedNote = str(markOf(key).note);
+      var noteBar = null;
+      if (savedNote) {
+        noteBar = el('div', 'delivery-note-bar');
+        var editBtn = el('button', '', 'Düzenle');
+        editBtn.type = 'button';
+        editBtn.addEventListener('click', function () { openNoteEditDialog(order, key); });
+        append(noteBar, el('span', '', 'Teslim Notu: ' + savedNote), editBtn);
       }
+
+      // Saha Özelliği 2: Kanıt Fotoğrafı Çekimi & Kart Önizlemesi
+      var photoSec = el('div', 'card-photo-sec');
+      var photoInput = el('input');
+      photoInput.type = 'file';
+      photoInput.accept = 'image/*';
+      photoInput.setAttribute('capture', 'environment');
+      photoInput.style.display = 'none';
+      photoInput.addEventListener('change', function (ev) {
+        if (ev.target.files && ev.target.files[0]) {
+          processEvidencePhoto(ev.target.files[0], order, tab);
+        }
+      });
+
+      var existingPhoto = state.photos && state.photos[key];
+      if (existingPhoto) {
+        var thumbWrap = el('div', 'photo-thumb-wrap');
+        var thumbImg = el('img', 'photo-thumb-img');
+        thumbImg.src = existingPhoto.dataUrl;
+        thumbImg.alt = 'Kanıt Fotoğrafı';
+        thumbImg.title = 'Büyütmek için dokunun';
+        thumbImg.addEventListener('click', function () { openPhotoLightbox(existingPhoto); });
+
+        var photoMeta = el('div', 'photo-meta');
+        append(photoMeta,
+          el('span', 'photo-time', '' + (existingPhoto.timeStr || '')),
+          (function () {
+            var del = el('button', 'btn-photo-del', 'Sil');
+            del.type = 'button';
+            del.addEventListener('click', function (ev) {
+              ev.stopPropagation();
+              if (confirm('Kanıt fotoğrafını silmek istediğinize emin misiniz?')) {
+                deletePhotoRecord(key, function () {
+                  showToast('Fotoğraf silindi');
+                  render(true);
+                });
+              }
+            });
+            return del;
+          })()
+        );
+        append(thumbWrap, thumbImg, photoMeta);
+        append(photoSec, photoInput, thumbWrap);
+      } else {
+        var takePhotoBtn = el('button', 'btn-card-photo'); append(takePhotoBtn, svgIcon('cam', 15), el('span', '', 'Kanıt Fotoğrafı Çek'));
+        takePhotoBtn.type = 'button';
+        takePhotoBtn.addEventListener('click', function () { photoInput.click(); });
+        append(photoSec, photoInput, takePhotoBtn);
+      }
+
+      // Ana işlem: Quietvox'a yazan tek büyük düğme (veya arşiv ise tamamlandı durumu)
+      var primary = el('div', 'primary');
+      if (tab === 'archive') {
+        var doneBadge = el('div', 'btn-done-status', '✓ Tamamlandı (' + (cardKind === 'return' ? 'İade Alındı' : 'Teslim Edildi') + ')');
+        append(primary, doneBadge);
+      } else {
+        append(primary, remoteButton(order, key, tab === 'deliveries' ? 'delivered' : 'returned'));
+      }
+
+      // Saha Özelliği 1: Çanta İçi Hızlı Kontrol (Checklist)
+      var checklist = buildChecklist(order, key, card, tab);
+
+      // Beş küçük düğme: Ara · WhatsApp · Harita · Yazdır · Hatırlatıcı
+      var phone = normalizePhone(w.tour_manager_phone);
+      var address = cardKind === 'return'
+        ? (w.return_location || w.delivery_location || order.location_name)
+        : (w.delivery_location || w.return_location || order.location_name);
+      var quick = el('div', 'quick');
+      var call = quickButton('phone', 'Ara', phone ? 'tel:+' + phone : '', false);
+      var wa = quickButton('msg', 'WhatsApp',
+        phone ? 'https://wa.me/' + phone + '?text=' + encodeURIComponent(waText(order, tab)) : '', true);
+      if (!phone) { call.classList.add('off'); wa.classList.add('off'); }
+      call.setAttribute('aria-label', phone ? 'Rehberi ara' : 'Rehber telefonu yok');
+      var map = quickButton('map', 'Harita', address ? mapsUrl(address) : '', true);
+      if (!address) map.classList.add('off');
+      var print = quickButton('print', 'Yazdır', '', false);
+      print.addEventListener('click', function () { openPrintDialog(order, print); });
+      var remind = quickButton('bell', 'Hatırlatıcı', '', false);
+      remind.addEventListener('click', function () { openReminderDialog(order, tab); });
+      append(quick, call, wa, map, print, remind);
+
+      var extra = el('div', 'more-extra');
+      var hotelTel = normalizePhone(w.delivery_phone);
+      order.changes.forEach(function (c) {
+        append(extra, el('p', 'change-note', '' + c.text + (c.at ? ' (' + changeTime(c.at) + ')' : '')));
+      });
+      if (hotelTel) append(extra, linkButton('btn-ghost', 'Oteli Ara', 'tel:+' + hotelTel, false));
+      var noteBtn = el('button', 'btn btn-ghost', savedNote ? 'Teslim Notunu Düzenle' : 'Teslim Kanıt Notu Ekle');
+      noteBtn.type = 'button';
+      noteBtn.addEventListener('click', function () { openNoteEditDialog(order, key); });
+      append(extra, noteBtn);
+      if (tab === 'deliveries') append(extra, checkButton(key, 'done', info.finalLabel, card));
+      if (extra.childNodes.length) moreBody.prepend(extra);
+      if (noteBar) moreBody.prepend(noteBar);
+      var topNodes = [primary, quick, photoSec, checklist].filter(Boolean);
+      if (topNodes.length) moreBody.prepend.apply(moreBody, topNodes);
     });
-
-    var existingPhoto = state.photos && state.photos[key];
-    if (existingPhoto) {
-      var thumbWrap = el('div', 'photo-thumb-wrap');
-      var thumbImg = el('img', 'photo-thumb-img');
-      thumbImg.src = existingPhoto.dataUrl;
-      thumbImg.alt = 'Kanıt Fotoğrafı';
-      thumbImg.title = 'Büyütmek için dokunun';
-      thumbImg.addEventListener('click', function () { openPhotoLightbox(existingPhoto); });
-
-      var photoMeta = el('div', 'photo-meta');
-      append(photoMeta,
-        el('span', 'photo-time', '' + (existingPhoto.timeStr || '')),
-        (function () {
-          var del = el('button', 'btn-photo-del', 'Sil');
-          del.type = 'button';
-          del.addEventListener('click', function (ev) {
-            ev.stopPropagation();
-            if (confirm('Kanıt fotoğrafını silmek istediğinize emin misiniz?')) {
-              deletePhotoRecord(key, function () {
-                showToast('Fotoğraf silindi');
-                render(true);
-              });
-            }
-          });
-          return del;
-        })()
-      );
-      append(thumbWrap, thumbImg, photoMeta);
-      append(photoSec, photoInput, thumbWrap);
-    } else {
-      var takePhotoBtn = el('button', 'btn-card-photo'); append(takePhotoBtn, svgIcon('cam', 15), el('span', '', 'Kanıt Fotoğrafı Çek'));
-      takePhotoBtn.type = 'button';
-      takePhotoBtn.addEventListener('click', function () { photoInput.click(); });
-      append(photoSec, photoInput, takePhotoBtn);
-    }
-
-    // Ana işlem: Quietvox'a yazan tek büyük düğme (veya arşiv ise tamamlandı durumu)
-    var primary = el('div', 'primary');
-    if (tab === 'archive') {
-      var doneBadge = el('div', 'btn-done-status', '✓ Tamamlandı (' + (cardKind === 'return' ? 'İade Alındı' : 'Teslim Edildi') + ')');
-      doneBadge.style.cssText = 'padding: 10px 14px; text-align: center; font-weight: 700; font-size: 13.5px; color: #4ADE80; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(74, 222, 128, 0.3); border-radius: 12px;';
-      append(primary, doneBadge);
-    } else {
-      append(primary, remoteButton(order, key, tab === 'deliveries' ? 'delivered' : 'returned'));
-    }
-
-    // Saha Özelliği 1: Çanta İçi Hızlı Kontrol (Checklist)
-    var checklist = buildChecklist(order, key, card, tab);
-
-    // Beş küçük düğme: Ara · WhatsApp · Harita · Yazdır · Hatırlatıcı
-    var phone = normalizePhone(w.tour_manager_phone);
-    var address = cardKind === 'return'
-      ? (w.return_location || w.delivery_location || order.location_name)
-      : (w.delivery_location || w.return_location || order.location_name);
-    var quick = el('div', 'quick');
-    var call = quickButton('phone', 'Ara', phone ? 'tel:+' + phone : '', false);
-    var wa = quickButton('msg', 'WhatsApp',
-      phone ? 'https://wa.me/' + phone + '?text=' + encodeURIComponent(waText(order, tab)) : '', true);
-    if (!phone) { call.classList.add('off'); wa.classList.add('off'); }
-    call.setAttribute('aria-label', phone ? 'Rehberi ara' : 'Rehber telefonu yok');
-    var map = quickButton('map', 'Harita', address ? mapsUrl(address) : '', true);
-    if (!address) map.classList.add('off');
-    var print = quickButton('print', 'Yazdır', '', false);
-    print.addEventListener('click', function () { openPrintDialog(order, print); });
-    var remind = quickButton('bell', 'Hatırlatıcı', '', false);
-    remind.addEventListener('click', function () { openReminderDialog(order, tab); });
-    append(quick, call, wa, map, print, remind);
-
-    // Ayrıntılar: tüm aksiyon butonları (Hazırlandı, Fotoğraf, Ara, WhatsApp, Harita, Yazdır, Hatırlatıcı) ve detaylar
-    var details = cardDetails(order, key);
-    var moreBody = details.querySelector('.more-body');
-    var extra = el('div', 'more-extra');
-    var hotelTel = normalizePhone(w.delivery_phone);
-    order.changes.forEach(function (c) {
-      append(extra, el('p', 'change-note', '' + c.text + (c.at ? ' (' + changeTime(c.at) + ')' : '')));
-    });
-    if (hotelTel) append(extra, linkButton('btn-ghost', 'Oteli Ara', 'tel:+' + hotelTel, false));
-    var noteBtn = el('button', 'btn btn-ghost', savedNote ? 'Teslim Notunu Düzenle' : 'Teslim Kanıt Notu Ekle');
-    noteBtn.type = 'button';
-    noteBtn.addEventListener('click', function () { openNoteEditDialog(order, key); });
-    append(extra, noteBtn);
-    if (tab === 'deliveries') append(extra, checkButton(key, 'done', info.finalLabel, card));
-    if (extra.childNodes.length) moreBody.prepend(extra);
-    if (noteBar) moreBody.prepend(noteBar);
-    var topNodes = [primary, quick, photoSec, checklist].filter(Boolean);
-    if (topNodes.length) moreBody.prepend.apply(moreBody, topNodes);
 
     // Toplu seçim kipinde kartın köşesinde seçim kutusu
     var selectBox = null;
@@ -4297,12 +4151,16 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     var latePending = Object.keys(state.pending).filter(function (k) {
       return pendingPhase(state.pending[k]) === 'failed';
     });
-    var signature = JSON.stringify([state.data, state.tab, state.filter, state.date, state.hotel, state.agency,
+    if (dataSigFor !== state.data) {
+      dataSigFor = state.data;
+      dataSig = JSON.stringify(state.data);
+    }
+    var signature = JSON.stringify([state.tab, state.filter, state.date, state.hotel, state.agency,
       state.groupByHotel, prepMap, state.today, state.search, state.onlyChanged, state.selecting, state.selected,
       state.loadError, state.pending, state.queue, latePending, state.token !== '']);
-    if (force || signature !== lastSignature) {
+    if (force || signature !== lastSignature || dataSig !== lastDataSig) {
       lastSignature = signature;
-      renderReminder();
+      lastDataSig = dataSig;
       renderList();
     }
     var calModalEl = $('#qv-calendar-modal');
@@ -4573,20 +4431,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     style.textContent = '@page { size: A4; margin: 8mm; }';
   }
 
-  function fillPrintArea(order, which) {
-    var sheets = $('#print-sheets');
-    var sheet;
-    if (which === 'waybill') {
-      sheet = buildWaybillSheet(order);
-    } else {
-      sheet = buildFormSheet(order);
-    }
-    sheets.replaceChildren(sheet);
-    setPageSize(which);
-    document.body.classList.add('has-print');
-    fitPrintSheets(sheets);
-  }
-
   function clearPrintArea() {
     $('#print-sheets').replaceChildren();
     document.body.classList.remove('has-print');
@@ -4613,12 +4457,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     return true;
   }
 
-  // Kart üzerindeki buton: alanı doldur (QR dahil, senkron) ve hemen yazdır
-  function printOrder(order, which) {
-    fillPrintArea(order, which);
-    printWhenReady();
-  }
-
   /* ---- Önizleme ---- */
   function updatePreviewScale() {
     if (!document.body.classList.contains('pv-open')) return;
@@ -4627,22 +4465,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     var available = window.innerWidth - 24;
     var scale = Math.min(1, available / sheet.offsetWidth);
     $('#print-root').style.setProperty('--pv-scale', String(scale));
-  }
-
-  function openPreview(order, opener, which) {
-    fillPrintArea(order, which);
-    previewReturnFocus = opener || null;
-    var root = $('#print-root');
-    document.body.classList.add('pv-open');
-    root.setAttribute('aria-hidden', 'false');
-    root.setAttribute('role', 'dialog');
-    root.setAttribute('aria-modal', 'true');
-    root.setAttribute('aria-labelledby', 'pv-title');
-    $('#pv-title').textContent = (which === 'waybill' ? 'Küçük (yarım A4) · ' : 'Büyük (A4) · ') +
-      (order.location_name || order.id || '');
-    updatePreviewScale();
-    root.scrollTop = 0;
-    $('#pv-close').focus();
   }
 
   function closePreview() {
@@ -4683,9 +4505,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     var btn = $('#btn-theme');
     if (btn) btn.replaceChildren(el('span', 'nav-lbl'), el('span', '', ''));
     if (btn) { var lbl = btn.firstChild; lbl.appendChild(svgIcon(theme === 'dark' ? 'sun' : 'moon', 17)); lbl.appendChild(el('span', '', theme === 'dark' ? 'Gündüz Teması' : 'Gece Teması')); }
-    document.querySelectorAll('[data-theme-pick]').forEach(function (b) {
-      b.setAttribute('aria-pressed', b.getAttribute('data-theme-pick') === theme ? 'true' : 'false');
-    });
   }
 
   function toggleTheme() {
@@ -6109,22 +5928,14 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
 
   function setVoiceListening(listening) {
     isVoiceListening = listening;
-    var topBtn = $('#btn-top-voice');
     var cmdBtn = $('#btn-voice-cmd');
     var overlay = $('#voice-overlay');
     var transcriptEl = $('#voice-transcript');
-    if (topBtn) {
-      if (listening) topBtn.classList.add('listening');
-      else topBtn.classList.remove('listening');
-    }
     if (cmdBtn) {
-      if (listening) {
-        cmdBtn.classList.add('listening');
-        cmdBtn.textContent = 'Dinleniyor';
-      } else {
-        cmdBtn.classList.remove('listening');
-        cmdBtn.textContent = 'Sesli Komut';
-      }
+      cmdBtn.classList.toggle('listening', listening);
+      // Yalnızca etiket metni değişir; simge ve .nav-lbl yapısı korunur
+      var lbl = cmdBtn.querySelector('.nav-lbl');
+      if (lbl && lbl.lastChild) lbl.lastChild.textContent = listening ? ' Dinleniyor' : ' Sesli Komut';
     }
     if (overlay) {
       if (listening) {
@@ -6219,8 +6030,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
   }
 
   function initVoiceAssistant() {
-    var topBtn = $('#btn-top-voice');
-    if (topBtn) topBtn.addEventListener('click', toggleVoiceAssistant);
     var btnCmd = $('#btn-voice-cmd');
     if (btnCmd) btnCmd.addEventListener('click', toggleVoiceAssistant);
     var btnCancel = $('#btn-voice-cancel');
@@ -7569,18 +7378,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     return cell;
   }
 
-  // YEDEK: Önceki tam listeli aylık takvim görünümü (istenirse tekrar çağrılabilir)
-  function renderLegacyMonthView(container, year, month) {
-    var firstDay = (new Date(year, month, 1).getDay() + 6) % 7;
-    var daysInMonth = new Date(year, month + 1, 0).getDate();
-    for (var day = 1; day <= daysInMonth + firstDay; day++) {
-      if (day <= firstDay) continue;
-      var dNum = day - firstDay;
-      var dateStr = year + '-' + ('0' + (month + 1)).slice(-2) + '-' + ('0' + dNum).slice(-2);
-      container.appendChild(buildCalCell(dateStr, dNum, false, true));
-    }
-  }
-
   /* ========================================================================
      UYGULAMA İÇİ OTOMATİK GÜNCELLEME SİSTEMİ
      ======================================================================== */
@@ -7638,7 +7435,8 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
         selectTab(state.tab === 'deliveries' ? 'returns' : 'deliveries', true);
       });
     });
-    $('#tab-prep').addEventListener('click', function () { openPrepMode(state.tomorrow); });
+    // Hazırlık: seçili günü (Bugün / Yarın / tarih) açar; "Tümü"nde yarını
+    $('#tab-prep').addEventListener('click', function () { openPrepMode(viewDate() || state.tomorrow); });
     var tabCal = $('#tab-calendar');
     if (tabCal) tabCal.addEventListener('click', function () { openQuietvoxCalendar(); });
 
@@ -7651,16 +7449,8 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     });
 
     $('#btn-refresh').addEventListener('click', function () { loadData(true); flushOfflineQueue(); });
-    document.querySelectorAll('[data-theme-pick]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        lsWrite(LS_THEME, b.getAttribute('data-theme-pick'));
-        applyTheme();
-      });
-    });
     $('#btn-settings').addEventListener('click', function () { closeDrawer(false); openSettings(); });
     $('#btn-report').addEventListener('click', function () { closeDrawer(false); openReport(); });
-    $('#btn-drawer-prep').addEventListener('click', function () { closeDrawer(false); openPrepMode(state.tomorrow); });
-    $('#btn-drawer-calendar').addEventListener('click', function () { closeDrawer(false); openQuietvoxCalendar(); });
     $('#btn-update-now').addEventListener('click', applyAppUpdate);
 
     // Kanıt Fotoğrafı Lightbox
@@ -7737,9 +7527,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
 
     // Araçlar ve toplu seçim
     $('#btn-select').addEventListener('click', function () { setSelecting(!state.selecting); });
-    $('#btn-prep').addEventListener('click', function () { openPrepMode(viewDate() || state.tomorrow); });
-    var bdp = $('#btn-day-prep');
-    if (bdp) bdp.addEventListener('click', function () { openPrepMode(state.tomorrow); });
     $('#btn-tomorrow-prep').addEventListener('click', function () { openPrepMode(state.tomorrow); });
     $('#btn-summary').addEventListener('click', openSummary);
     $('#btn-route').addEventListener('click', openRoute);
@@ -7757,13 +7544,6 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
         if (state.filter === 'overdue') setState({ filter: 'today', filterChosen: true });
         setState({ hotel: '', agency: '' });
         selectTab(tab, false);
-        closeDrawer(false);
-      });
-    });
-    document.querySelectorAll('[data-nav-filter]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        setState({ filter: btn.getAttribute('data-nav-filter'), filterChosen: true });
-        render(true);
         closeDrawer(false);
       });
     });
@@ -7874,8 +7654,11 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
       pending: pending && typeof pending === 'object' && !Array.isArray(pending) ? pending : {},
       queue: queue && typeof queue === 'object' && !Array.isArray(queue) ? queue : {}
     });
-    updateLiveClock();
-    window.setInterval(updateLiveClock, 1000);
+    // Saat yalnızca saat:dakika gösterir; saniyede bir yerine her dakika başında güncellenir
+    (function tickClock() {
+      updateLiveClock();
+      window.setTimeout(tickClock, 60000 - (Date.now() % 60000) + 50);
+    })();
     // Kaldırılan "Sade Mod" tercihinin eski kaydı temizlenir
     try { window.localStorage.removeItem('qv.view_mode.v1'); } catch (e) { /* depolama kapalı olabilir */ }
     applyFont();
