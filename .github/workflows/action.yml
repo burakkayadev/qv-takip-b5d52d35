@@ -32,8 +32,11 @@ permissions:
 # ÖNEMLİ: grup sipariş başınadır. GitHub bir grupta sırada bekleyen yalnızca BİR işi tutar
 # ve öncekileri iptal eder; ortak grup kullanıldığında arka arkaya basılan siparişler
 # kayboluyordu. Artık farklı siparişler paralel çalışır, aynı sipariş sıraya girer.
+# Grup adına order_ids (toplu liste) KOYMA: GitHub 400 karakterden uzun grup adını reddeder ve
+# çalıştırma hiç başlamaz (5 Aralık'ta 18+ siparişlik toplu "Hazırlandı" böyle düştü).
+# Toplu işlemde order_id / order_date listenin İLK siparişidir (index.html bunları hep gönderir).
 concurrency:
-  group: quietvox-action-${{ inputs.order_ids || inputs.order_id }}
+  group: quietvox-action-${{ inputs.order_id }}:${{ inputs.order_date }}
   cancel-in-progress: false
 
 jobs:
