@@ -2445,6 +2445,11 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
   };
   var openDetails = {};    // açık ayrıntı panelleri (yeniden çizimde korunur)
   var lastSignature = '';  // gereksiz yeniden çizimi önlemek için
+  // Veri imzası yalnızca yeni veri yüklenince (state.data nesnesi değişince) hesaplanır;
+  // ~1,2 MB'lık data.json her çizimde yeniden serileştirilmez.
+  var dataSigFor = null;
+  var dataSig = '';
+  var lastDataSig = null;
   var loading = false;
   var lastLoadAt = 0;
   var toastTimer = 0;
@@ -3709,37 +3714,50 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     return append(box, table);
   }
 
-  function cardDetails(order, key) {
-    var w = order.waybill;
-    var f = order.dr_form;
+  // Ayrıntılar gövdesi kart İLK AÇILDIĞINDA kurulur (önceden açık bırakılmışsa hemen): kapalı
+  // kartlar için yüzlerce görünmez düğüm üretilmez (arşivde 234 kart ≈ 45 bin düğüm idi).
+  // fillTop(body): kartın işlem düğmelerini gövdenin başına ekler (buildCard verir).
+  function cardDetails(order, key, fillTop) {
     var details = el('details', 'more');
     details.open = openDetails[key] === true;
-    details.addEventListener('toggle', function () {
-      if (details.open) openDetails[key] = true;
-      else delete openDetails[key];
-    });
     var sum = document.createElement('summary');
     var chev = svgIcon('chevDown', 16);
     chev.classList.add('more-chev');
     append(sum, el('span', '', 'Ayrıntılar'), chev);
-    append(details, sum);
-
     var body = el('div', 'more-body');
-    var dates = el('div', 'pairs');
-    append(dates, simpleField('Tur başlangıç', shortDate(w.tour_start)), simpleField('Tur bitiş', shortDate(w.tour_end)));
-    var refs = el('div', 'pairs');
-    append(refs, simpleField('Referans', w.tour_reference || f.reference), simpleField('Grup sayısı', f.groups));
-    var extra = el('div', 'pairs');
-    append(extra, simpleField('Anlatım dili', f.instruction_language), simpleField('Rehber telefonu', w.tour_manager_phone));
+    append(details, sum, body);
 
-    append(body,
-      addressField('Teslimat adresi', w.delivery_location, w.delivery_phone),
-      addressField('İade adresi', w.return_location, ''),
-      dates, refs, extra,
-      order.title ? simpleField('Kayıt başlığı', order.title) : null,
-      equipmentTable(f)
-    );
-    return append(details, body);
+    var built = false;
+    function build() {
+      if (built) return;
+      built = true;
+      var w = order.waybill;
+      var f = order.dr_form;
+      var dates = el('div', 'pairs');
+      append(dates, simpleField('Tur başlangıç', shortDate(w.tour_start)), simpleField('Tur bitiş', shortDate(w.tour_end)));
+      var refs = el('div', 'pairs');
+      append(refs, simpleField('Referans', w.tour_reference || f.reference), simpleField('Grup sayısı', f.groups));
+      var extra = el('div', 'pairs');
+      append(extra, simpleField('Anlatım dili', f.instruction_language), simpleField('Rehber telefonu', w.tour_manager_phone));
+      append(body,
+        addressField('Teslimat adresi', w.delivery_location, w.delivery_phone),
+        addressField('İade adresi', w.return_location, ''),
+        dates, refs, extra,
+        order.title ? simpleField('Kayıt başlığı', order.title) : null,
+        equipmentTable(f)
+      );
+      if (fillTop) fillTop(body);
+    }
+    details.addEventListener('toggle', function () {
+      if (details.open) {
+        openDetails[key] = true;
+        build();
+      } else {
+        delete openDetails[key];
+      }
+    });
+    if (details.open) build();
+    return details;
   }
 
   // Kartın tek satırlık özeti: müşteri · kişi sayısı · rehber
@@ -3912,116 +3930,117 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
       }
     }
 
-    // Saha Özelliği 2: Kayıtlı Teslim Kanıt Notu varsa kartta göster
-    var savedNote = str(markOf(key).note);
-    var noteBar = null;
-    if (savedNote) {
-      noteBar = el('div', 'delivery-note-bar');
-      var editBtn = el('button', '', 'Düzenle');
-      editBtn.type = 'button';
-      editBtn.addEventListener('click', function () { openNoteEditDialog(order, key); });
-      append(noteBar, el('span', '', 'Teslim Notu: ' + savedNote), editBtn);
-    }
-
-    // Saha Özelliği 2: Kanıt Fotoğrafı Çekimi & Kart Önizlemesi
-    var photoSec = el('div', 'card-photo-sec');
-    var photoInput = el('input');
-    photoInput.type = 'file';
-    photoInput.accept = 'image/*';
-    photoInput.setAttribute('capture', 'environment');
-    photoInput.style.display = 'none';
-    photoInput.addEventListener('change', function (ev) {
-      if (ev.target.files && ev.target.files[0]) {
-        processEvidencePhoto(ev.target.files[0], order, tab);
+    // Ayrıntılar: tüm aksiyon butonları (Hazırlandı, Fotoğraf, Ara, WhatsApp, Harita, Yazdır, Hatırlatıcı) ve detaylar.
+    // Gövde kart ilk açıldığında kurulur (cardDetails); kurulum sırası öncekiyle aynıdır.
+    var details = cardDetails(order, key, function (moreBody) {
+      // Saha Özelliği 2: Kayıtlı Teslim Kanıt Notu varsa kartta göster
+      var savedNote = str(markOf(key).note);
+      var noteBar = null;
+      if (savedNote) {
+        noteBar = el('div', 'delivery-note-bar');
+        var editBtn = el('button', '', 'Düzenle');
+        editBtn.type = 'button';
+        editBtn.addEventListener('click', function () { openNoteEditDialog(order, key); });
+        append(noteBar, el('span', '', 'Teslim Notu: ' + savedNote), editBtn);
       }
+
+      // Saha Özelliği 2: Kanıt Fotoğrafı Çekimi & Kart Önizlemesi
+      var photoSec = el('div', 'card-photo-sec');
+      var photoInput = el('input');
+      photoInput.type = 'file';
+      photoInput.accept = 'image/*';
+      photoInput.setAttribute('capture', 'environment');
+      photoInput.style.display = 'none';
+      photoInput.addEventListener('change', function (ev) {
+        if (ev.target.files && ev.target.files[0]) {
+          processEvidencePhoto(ev.target.files[0], order, tab);
+        }
+      });
+
+      var existingPhoto = state.photos && state.photos[key];
+      if (existingPhoto) {
+        var thumbWrap = el('div', 'photo-thumb-wrap');
+        var thumbImg = el('img', 'photo-thumb-img');
+        thumbImg.src = existingPhoto.dataUrl;
+        thumbImg.alt = 'Kanıt Fotoğrafı';
+        thumbImg.title = 'Büyütmek için dokunun';
+        thumbImg.addEventListener('click', function () { openPhotoLightbox(existingPhoto); });
+
+        var photoMeta = el('div', 'photo-meta');
+        append(photoMeta,
+          el('span', 'photo-time', '' + (existingPhoto.timeStr || '')),
+          (function () {
+            var del = el('button', 'btn-photo-del', 'Sil');
+            del.type = 'button';
+            del.addEventListener('click', function (ev) {
+              ev.stopPropagation();
+              if (confirm('Kanıt fotoğrafını silmek istediğinize emin misiniz?')) {
+                deletePhotoRecord(key, function () {
+                  showToast('Fotoğraf silindi');
+                  render(true);
+                });
+              }
+            });
+            return del;
+          })()
+        );
+        append(thumbWrap, thumbImg, photoMeta);
+        append(photoSec, photoInput, thumbWrap);
+      } else {
+        var takePhotoBtn = el('button', 'btn-card-photo'); append(takePhotoBtn, svgIcon('cam', 15), el('span', '', 'Kanıt Fotoğrafı Çek'));
+        takePhotoBtn.type = 'button';
+        takePhotoBtn.addEventListener('click', function () { photoInput.click(); });
+        append(photoSec, photoInput, takePhotoBtn);
+      }
+
+      // Ana işlem: Quietvox'a yazan tek büyük düğme (veya arşiv ise tamamlandı durumu)
+      var primary = el('div', 'primary');
+      if (tab === 'archive') {
+        var doneBadge = el('div', 'btn-done-status', '✓ Tamamlandı (' + (cardKind === 'return' ? 'İade Alındı' : 'Teslim Edildi') + ')');
+        doneBadge.style.cssText = 'padding: 10px 14px; text-align: center; font-weight: 700; font-size: 13.5px; color: #4ADE80; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(74, 222, 128, 0.3); border-radius: 12px;';
+        append(primary, doneBadge);
+      } else {
+        append(primary, remoteButton(order, key, tab === 'deliveries' ? 'delivered' : 'returned'));
+      }
+
+      // Saha Özelliği 1: Çanta İçi Hızlı Kontrol (Checklist)
+      var checklist = buildChecklist(order, key, card, tab);
+
+      // Beş küçük düğme: Ara · WhatsApp · Harita · Yazdır · Hatırlatıcı
+      var phone = normalizePhone(w.tour_manager_phone);
+      var address = cardKind === 'return'
+        ? (w.return_location || w.delivery_location || order.location_name)
+        : (w.delivery_location || w.return_location || order.location_name);
+      var quick = el('div', 'quick');
+      var call = quickButton('phone', 'Ara', phone ? 'tel:+' + phone : '', false);
+      var wa = quickButton('msg', 'WhatsApp',
+        phone ? 'https://wa.me/' + phone + '?text=' + encodeURIComponent(waText(order, tab)) : '', true);
+      if (!phone) { call.classList.add('off'); wa.classList.add('off'); }
+      call.setAttribute('aria-label', phone ? 'Rehberi ara' : 'Rehber telefonu yok');
+      var map = quickButton('map', 'Harita', address ? mapsUrl(address) : '', true);
+      if (!address) map.classList.add('off');
+      var print = quickButton('print', 'Yazdır', '', false);
+      print.addEventListener('click', function () { openPrintDialog(order, print); });
+      var remind = quickButton('bell', 'Hatırlatıcı', '', false);
+      remind.addEventListener('click', function () { openReminderDialog(order, tab); });
+      append(quick, call, wa, map, print, remind);
+
+      var extra = el('div', 'more-extra');
+      var hotelTel = normalizePhone(w.delivery_phone);
+      order.changes.forEach(function (c) {
+        append(extra, el('p', 'change-note', '' + c.text + (c.at ? ' (' + changeTime(c.at) + ')' : '')));
+      });
+      if (hotelTel) append(extra, linkButton('btn-ghost', 'Oteli Ara', 'tel:+' + hotelTel, false));
+      var noteBtn = el('button', 'btn btn-ghost', savedNote ? 'Teslim Notunu Düzenle' : 'Teslim Kanıt Notu Ekle');
+      noteBtn.type = 'button';
+      noteBtn.addEventListener('click', function () { openNoteEditDialog(order, key); });
+      append(extra, noteBtn);
+      if (tab === 'deliveries') append(extra, checkButton(key, 'done', info.finalLabel, card));
+      if (extra.childNodes.length) moreBody.prepend(extra);
+      if (noteBar) moreBody.prepend(noteBar);
+      var topNodes = [primary, quick, photoSec, checklist].filter(Boolean);
+      if (topNodes.length) moreBody.prepend.apply(moreBody, topNodes);
     });
-
-    var existingPhoto = state.photos && state.photos[key];
-    if (existingPhoto) {
-      var thumbWrap = el('div', 'photo-thumb-wrap');
-      var thumbImg = el('img', 'photo-thumb-img');
-      thumbImg.src = existingPhoto.dataUrl;
-      thumbImg.alt = 'Kanıt Fotoğrafı';
-      thumbImg.title = 'Büyütmek için dokunun';
-      thumbImg.addEventListener('click', function () { openPhotoLightbox(existingPhoto); });
-
-      var photoMeta = el('div', 'photo-meta');
-      append(photoMeta,
-        el('span', 'photo-time', '' + (existingPhoto.timeStr || '')),
-        (function () {
-          var del = el('button', 'btn-photo-del', 'Sil');
-          del.type = 'button';
-          del.addEventListener('click', function (ev) {
-            ev.stopPropagation();
-            if (confirm('Kanıt fotoğrafını silmek istediğinize emin misiniz?')) {
-              deletePhotoRecord(key, function () {
-                showToast('Fotoğraf silindi');
-                render(true);
-              });
-            }
-          });
-          return del;
-        })()
-      );
-      append(thumbWrap, thumbImg, photoMeta);
-      append(photoSec, photoInput, thumbWrap);
-    } else {
-      var takePhotoBtn = el('button', 'btn-card-photo'); append(takePhotoBtn, svgIcon('cam', 15), el('span', '', 'Kanıt Fotoğrafı Çek'));
-      takePhotoBtn.type = 'button';
-      takePhotoBtn.addEventListener('click', function () { photoInput.click(); });
-      append(photoSec, photoInput, takePhotoBtn);
-    }
-
-    // Ana işlem: Quietvox'a yazan tek büyük düğme (veya arşiv ise tamamlandı durumu)
-    var primary = el('div', 'primary');
-    if (tab === 'archive') {
-      var doneBadge = el('div', 'btn-done-status', '✓ Tamamlandı (' + (cardKind === 'return' ? 'İade Alındı' : 'Teslim Edildi') + ')');
-      doneBadge.style.cssText = 'padding: 10px 14px; text-align: center; font-weight: 700; font-size: 13.5px; color: #4ADE80; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(74, 222, 128, 0.3); border-radius: 12px;';
-      append(primary, doneBadge);
-    } else {
-      append(primary, remoteButton(order, key, tab === 'deliveries' ? 'delivered' : 'returned'));
-    }
-
-    // Saha Özelliği 1: Çanta İçi Hızlı Kontrol (Checklist)
-    var checklist = buildChecklist(order, key, card, tab);
-
-    // Beş küçük düğme: Ara · WhatsApp · Harita · Yazdır · Hatırlatıcı
-    var phone = normalizePhone(w.tour_manager_phone);
-    var address = cardKind === 'return'
-      ? (w.return_location || w.delivery_location || order.location_name)
-      : (w.delivery_location || w.return_location || order.location_name);
-    var quick = el('div', 'quick');
-    var call = quickButton('phone', 'Ara', phone ? 'tel:+' + phone : '', false);
-    var wa = quickButton('msg', 'WhatsApp',
-      phone ? 'https://wa.me/' + phone + '?text=' + encodeURIComponent(waText(order, tab)) : '', true);
-    if (!phone) { call.classList.add('off'); wa.classList.add('off'); }
-    call.setAttribute('aria-label', phone ? 'Rehberi ara' : 'Rehber telefonu yok');
-    var map = quickButton('map', 'Harita', address ? mapsUrl(address) : '', true);
-    if (!address) map.classList.add('off');
-    var print = quickButton('print', 'Yazdır', '', false);
-    print.addEventListener('click', function () { openPrintDialog(order, print); });
-    var remind = quickButton('bell', 'Hatırlatıcı', '', false);
-    remind.addEventListener('click', function () { openReminderDialog(order, tab); });
-    append(quick, call, wa, map, print, remind);
-
-    // Ayrıntılar: tüm aksiyon butonları (Hazırlandı, Fotoğraf, Ara, WhatsApp, Harita, Yazdır, Hatırlatıcı) ve detaylar
-    var details = cardDetails(order, key);
-    var moreBody = details.querySelector('.more-body');
-    var extra = el('div', 'more-extra');
-    var hotelTel = normalizePhone(w.delivery_phone);
-    order.changes.forEach(function (c) {
-      append(extra, el('p', 'change-note', '' + c.text + (c.at ? ' (' + changeTime(c.at) + ')' : '')));
-    });
-    if (hotelTel) append(extra, linkButton('btn-ghost', 'Oteli Ara', 'tel:+' + hotelTel, false));
-    var noteBtn = el('button', 'btn btn-ghost', savedNote ? 'Teslim Notunu Düzenle' : 'Teslim Kanıt Notu Ekle');
-    noteBtn.type = 'button';
-    noteBtn.addEventListener('click', function () { openNoteEditDialog(order, key); });
-    append(extra, noteBtn);
-    if (tab === 'deliveries') append(extra, checkButton(key, 'done', info.finalLabel, card));
-    if (extra.childNodes.length) moreBody.prepend(extra);
-    if (noteBar) moreBody.prepend(noteBar);
-    var topNodes = [primary, quick, photoSec, checklist].filter(Boolean);
-    if (topNodes.length) moreBody.prepend.apply(moreBody, topNodes);
 
     // Toplu seçim kipinde kartın köşesinde seçim kutusu
     var selectBox = null;
@@ -4157,11 +4176,16 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
     var latePending = Object.keys(state.pending).filter(function (k) {
       return pendingPhase(state.pending[k]) === 'failed';
     });
-    var signature = JSON.stringify([state.data, state.tab, state.filter, state.date, state.hotel, state.agency,
+    if (dataSigFor !== state.data) {
+      dataSigFor = state.data;
+      dataSig = JSON.stringify(state.data);
+    }
+    var signature = JSON.stringify([state.tab, state.filter, state.date, state.hotel, state.agency,
       state.groupByHotel, prepMap, state.today, state.search, state.onlyChanged, state.selecting, state.selected,
       state.loadError, state.pending, state.queue, latePending, state.token !== '']);
-    if (force || signature !== lastSignature) {
+    if (force || signature !== lastSignature || dataSig !== lastDataSig) {
       lastSignature = signature;
+      lastDataSig = dataSig;
       renderList();
     }
     var calModalEl = $('#qv-calendar-modal');
@@ -7673,8 +7697,11 @@ body.pv-open .sheet-wrap { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
       pending: pending && typeof pending === 'object' && !Array.isArray(pending) ? pending : {},
       queue: queue && typeof queue === 'object' && !Array.isArray(queue) ? queue : {}
     });
-    updateLiveClock();
-    window.setInterval(updateLiveClock, 1000);
+    // Saat yalnızca saat:dakika gösterir; saniyede bir yerine her dakika başında güncellenir
+    (function tickClock() {
+      updateLiveClock();
+      window.setTimeout(tickClock, 60000 - (Date.now() % 60000) + 50);
+    })();
     // Kaldırılan "Sade Mod" tercihinin eski kaydı temizlenir
     try { window.localStorage.removeItem('qv.view_mode.v1'); } catch (e) { /* depolama kapalı olabilir */ }
     applyFont();
