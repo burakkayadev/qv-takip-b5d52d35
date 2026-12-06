@@ -1,7 +1,7 @@
 # MODEL_BRIDGE — Uygulamalar Arası Ortak Hafıza
 
-> **Son Aktif Uygulama:** Antigravity  
-> **Son Güncelleme:** 20 Kasım 2026 00:24 (UTC+3) — **Faz 2 Kontrollü Toplu İade Mutabakatı Tamamlandı: 11.11–18.11.2026 Arası 46/46 Sipariş Canlı Portalda `Returned` Yapılıp 3 Aşamalı Doğrulandı, `data.json` Güncellendi ve 5 Kapı Yeşil.**
+> **Son Aktif Uygulama:** Claude Masaüstü  
+> **Son Güncelleme:** 6 Aralık 2026 06:40 (UTC+3) — **Toplu işlem hatası düzeltildi: `action.yml` içindeki `concurrency.group` toplu `order_ids` listesini içerdiği için 18+ siparişte GitHub "400 karakter" sınırıyla çalıştırmayı hiç başlatmıyordu. Düzeltme dalda sahte 40 siparişlik `dry_run` ile doğrulandı ve kullanıcı onayıyla `main`'e alındı.**
 
 ### Kalıcı Stratejik Limit & Model Yönlendirme Kuralı (`.agent/rules/quota-strategy.md`)
 - Standart UI, etiket, CSS ve önizleme işleri **Antigravity (`Gemini 4 Hydrogen Medium/High`)** üzerinden yürütülür; **Claude CLI** kotası yalnızca kritik mimari ve karmaşık hata ayıklama için korunur.
@@ -9,7 +9,22 @@
 
 ---
 
-## 📌 SON DURUM ÖZETİ — Son Aktif Uygulama: Antigravity (Faz 2 Toplu İade Mutabakatı — 46/46 Doğrulandı)
+## 📌 SON DURUM ÖZETİ — Son Aktif Uygulama: Claude Masaüstü (Toplu İşlem `concurrency.group` 400 Karakter Hatası)
+
+| Başlık | Detay |
+|---|---|
+| **Son Aktif Uygulama** | Claude Masaüstü |
+| **Tarih / Saat** | 06.12.2026 06:40 (İstanbul) · dal `fix/action-concurrency-group-400` → `main` (merge, kullanıcı onayıyla) |
+| **Belirti** | 05.12.2026 12:09Z'de uygulamadan çok sayıda siparişin toplu `delivered` gönderimi `action.yml` çalıştırması `47518167374` ile 2 sn'de düştü; hiçbir iş (job) başlamadı. Sağlık Kontrolü 05.12 14:32Z'den beri kırmızı (3 çalıştırma); 23:20Z çalıştırmasının günlüğünde Kapı 2'nin kırmızı olduğu doğrulandı. |
+| **Kök Neden (kanıtlı)** | GitHub açıklaması: `evaluate plan concurrency: ... action.yml (Line: 36, Col: 3): Concurrency group name must be less than 400 characters`. Eski grup: `quietvox-action-${{ inputs.order_ids \|\| inputs.order_id }}`. Toplu listede sipariş başına 22 karakter olduğundan 18+ sipariş (16 + 22·N − 1 ≥ 400) sınırı aşıyordu. 10 siparişlik toplu çalıştırma (27.11, `46013274858`) başarılıydı. |
+| **Düzeltme** | `.github/workflows/action.yml`: `group: quietvox-action-${{ inputs.order_id }}:${{ inputs.order_date }}`. Toplu işlemde `order_id`/`order_date` listenin ilk siparişidir (index.html hep gönderir); tekli işlemde grup adı eskisiyle aynı (`id:tarih`). Yeni test: `tests/test_workflow_limits.py` (8 test; düzeltme öncesi 18/50/300 sipariş KIRMIZI, sonrası YEŞİL). |
+| **Doğrulama** | `pytest` 165/165 geçti (159 birim + 6 e2e). `action.yml` PyYAML ile ayrıştırıldı: yalnız grup satırı değişti. **Canlı doğrulama (dal):** sahte 40 siparişlik `dry_run` çalıştırması `47604244514` (liste 879 karakter; eski grupla 895) kuyruğa girdi ve iş oluştu, kurulum adımında iptal edildi; hiçbir adım çalışmadı, portala dokunulmadı. Yerel salt-okunur 5 kapı denetimi (1,2,4,5): Kapı 1 ✓, 4 ✓, 5 ✓, Kapı 2 ✗ (aşağıdaki açık konu). Kapı 3 portal girişi gerektirdiğinden yerelde çalıştırılmadı (son zamanlanmış çalıştırma 05.12 23:21Z'de yeşildi). |
+| **Kapasite (ölçüm)** | Geçmiş toplu çalıştırmalar: 7–10 sipariş 4–6 dk, 8 siparişlik `delivered` 2,6 dk. `timeout-minutes: 20` tek çalıştırmada yaklaşık 40 siparişe yetiyor; bu yüzden değiştirilmedi. Daha büyük seçimler parçalar hâlinde gönderilmeli. |
+| **Bilinen Açık Konu** | 05.12 12:09Z'de gitmeyen siparişler (en az 23; 07–11.12.2026 tarihli, `delivered`) Quietvox'ta **işlenmedi**, `data.json`'da hâlâ `confirmed`. Uygulamadan yeniden `Hazırlandı` gönderilince Kapı 2 telafi sayar; yoksa 06.12 12:09Z'de 24 saatlik pencereden düşer (siparişler yine işlenmemiş kalır). |
+| **Değişen Dosyalar (Repo İçi)** | `.github/workflows/action.yml`, `tests/test_workflow_limits.py` (yeni), `MODEL_BRIDGE.md` |
+| **Bir Sonraki Uygulamanın Yapacağı İş** | Açık konudaki siparişlerin yeniden gönderildiğini ve Sağlık Kontrolü'nün 5 kapıda yeşile döndüğünü doğrulamak. Durum asla tahminle yazılmaz. |
+
+### Önceki kayıt — Antigravity (20.11.2026 00:24) · Faz 2 Toplu İade Mutabakatı — 46/46 Doğrulandı
 
 | Başlık | Detay |
 |---|---|
