@@ -1,7 +1,7 @@
 # MODEL_BRIDGE — Uygulamalar Arası Ortak Hafıza
 
 > **Son Aktif Uygulama:** Claude Masaüstü  
-> **Son Güncelleme:** 12 Aralık 2026 (UTC+3) — **İş akışları geçici GitHub/apt hatalarına karşı sağlamlaştırıldı (dal `fix/ci-gecici-hata-yeniden-deneme`). 10.12'de tek bir HTTP 503 senkron zincirini kopardı, veri ~13,5 saat güncellenmedi; artık yeniden deneniyor. Uygulama koduna dokunulmadı.**
+> **Son Güncelleme:** 12 Aralık 2026 (UTC+3) — **İş akışları geçici GitHub/apt hatalarına karşı sağlamlaştırıldı (`b4946d4` ile YAYINDA, zincir yeni kodla doğrulandı). 10.12'de tek bir HTTP 503 senkron zincirini kopardı, veri ~13,5 saat güncellenmedi; artık yeniden deneniyor. Uygulama koduna dokunulmadı.**
 
 ### Kalıcı Stratejik Limit & Model Yönlendirme Kuralı (`.agent/rules/quota-strategy.md`)
 - Standart UI, etiket, CSS ve önizleme işleri **Antigravity (`Gemini 4 Hydrogen Medium/High`)** üzerinden yürütülür; **Claude CLI** kotası yalnızca kritik mimari ve karmaşık hata ayıklama için korunur.
@@ -21,7 +21,8 @@
 | **Düzeltme** | Yeni `.github/scripts/retry.sh` (artan beklemeli yeniden deneme; son kodu korur, hatayı yutmaz). Playwright kurulumu `sync/action/healthcheck/portal_audit.yml`'de 3 deneme (30/60 sn). `next` işindeki `gh run list` / `gh workflow run` (zincir + sağlık denetimi başlatma) satır içi `retry` ile 5 deneme (15→120 sn); `next` `timeout-minutes` 30 → 40. `action.yml` "Senkronu tetikle" 5 deneme. Yeni test `tests/test_workflow_retry.py` (8 test; eski iş akışlarında 6'sı KIRMIZI). |
 | **Doğrulama** | pytest 173/173. Değişen 4 iş akışı PyYAML ile ayrıştırıldı; `retry` içeren 8 `run` bloğu `bash -n` temiz. `retry.sh` davranışı: 2×503 sonrası 3. denemede başarı, çıktı aynen geçer, sürekli hatada kod korunur (7). |
 | **Dokunulmayanlar** | `index.html`, `sw.js`, `version.json`, Python betikleri, veri şeması, concurrency grupları, `backup.yml` (apt adımı; kritik değil). |
-| **Bir Sonraki Uygulamanın Yapacağı İş** | Dal kullanıcı onayıyla `main`'e birleştirilip gönderildikten sonra ilk senkron/sağlık çalıştırmalarının yeşil olduğunu doğrulamak. Durum asla tahminle yazılmaz. |
+| **Yayın Doğrulaması** | Kullanıcı onayıyla `main`'e birleştirildi: merge `b4946d4` (pytest birleşik ağaçta 173/173). Push sonrası Sağlık Kontrolü [run 48959654870](https://github.com/burakkayadev/qv-takip-b5d52d35/actions/runs/48959654870): "TÜM KAPILAR YEŞİL" (Kapı 4/5), kurulum adımı `retry.sh` ile çalıştı. Yeni kodla ilk senkron [run 48960080928](https://github.com/burakkayadev/qv-takip-b5d52d35/actions/runs/48960080928): `sync` ✓, `next` ✓ ("Bir sonraki senkron başlatıldı.") → zincir sürüyor (run 48962018544, `b4946d4`). |
+| **Bir Sonraki Uygulamanın Yapacağı İş** | `MODEL_BRIDGE.md` ve `CLAUDE.md` kurallarına uyarak devam etmek. Durum asla tahminle yazılmaz. |
 
 ### Önceki kayıt — Claude Masaüstü (06.12.2026 08:15) · Hafifletme & Arayüz Sadeleştirme
 
