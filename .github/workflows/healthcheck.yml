@@ -44,7 +44,8 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Playwright Chromium kur
-        run: python -m playwright install --with-deps chromium
+        # apt/indirme geçici hatası (exit 100) işi düşürmesin: 3 deneme, 30/60 sn ara
+        run: bash .github/scripts/retry.sh 3 30 python -m playwright install --with-deps chromium
 
       # Kapı 1 veri tazeliği · 2 iş akışları · 3 canlı portal ↔ data.json (salt okunur)
       # 4 canlı uygulama (masaüstü + iPhone, PIN) · 5 sıfır gerileme.

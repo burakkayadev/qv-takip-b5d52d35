@@ -48,7 +48,8 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Playwright Chromium kur
-        run: python -m playwright install --with-deps chromium
+        # apt/indirme geçici hatası (exit 100) işi düşürmesin: 3 deneme, 30/60 sn ara
+        run: bash .github/scripts/retry.sh 3 30 python -m playwright install --with-deps chromium
 
       # auto: sırası gelen hatırlatma (08:00 / 13:00 / 18:00 İstanbul, 3 saatlik pencere) günde
       # BİR kez gönderilir; scraper.py gönderileni data.json'a işler (zincir sık çalışsa da tekrar
@@ -135,7 +136,8 @@ jobs:
     needs: sync
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 20 dk bekleme + en kötü durumda API yeniden denemeleri (~8 dk)
+    timeout-minutes: 40
     permissions:
       actions: write
     steps:
@@ -144,14 +146,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # GitHub API'nin anlık hatası (ör. HTTP 503) zinciri koparmasın: 10.12.2026'da tek bir
+          # 503 (run 48580573367) zinciri kopardı, yedek cron ancak ~13 saat sonra başlattı.
+          # Bu iş depoyu almadığı için .github/scripts/retry.sh'in satır içi eşi: 5 deneme, 15→120 sn.
+          retry() { local d=15 i; for i in 1 2 3 4 5; do "$@" && return 0; [ "$i" = 5 ] && return 1; echo "Deneme $i başarısız; $d sn sonra yeniden: $*" >&2; sleep "$d"; d=$((d * 2)); done; }
           sleep 1200
           # Yalnızca main'deki çalıştırmalara bakılır: başka dalda başlatılan bir senkron zinciri koparmaz
-          newest=$(gh run list -R "$GITHUB_REPOSITORY" -w sync.yml -b main -L 1 --json databaseId --jq '.[0].databaseId')
+          newest=$(retry gh run list -R "$GITHUB_REPOSITORY" -w sync.yml -b main -L 1 --json databaseId --jq '.[0].databaseId')
           if [ "$newest" != "$GITHUB_RUN_ID" ]; then
             echo "Daha yeni bir senkron ($newest) zinciri devraldı; yeni çalıştırma başlatılmıyor."
             exit 0
           fi
-          gh workflow run sync.yml -R "$GITHUB_REPOSITORY" --ref main
+          retry gh workflow run sync.yml -R "$GITHUB_REPOSITORY" --ref main
           echo "Bir sonraki senkron başlatıldı."
 
       # 5 kapılı sağlık denetimi günde 3 kez; GitHub cron'una güvenilemediği için zincir başlatır.
@@ -160,15 +166,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          retry() { local d=15 i; for i in 1 2 3 4 5; do "$@" && return 0; [ "$i" = 5 ] && return 1; echo "Deneme $i başarısız; $d sn sonra yeniden: $*" >&2; sleep "$d"; d=$((d * 2)); done; }
           hour=$((10#$(date -u +%H)))
           case "$hour" in
             5|11|17) ;;
             *) echo "Sağlık denetimi saati değil ($hour UTC)."; exit 0 ;;
           esac
-          last=$(gh run list -R "$GITHUB_REPOSITORY" -w healthcheck.yml -L 1 --json createdAt --jq '.[0].createdAt // ""')
+          last=$(retry gh run list -R "$GITHUB_REPOSITORY" -w healthcheck.yml -L 1 --json createdAt --jq '.[0].createdAt // ""')
           if [ -n "$last" ] && [ $(( $(date -u +%s) - $(date -u -d "$last" +%s) )) -lt 7200 ]; then
             echo "Son sağlık denetimi 2 saatten yeni ($last); atlanıyor."
             exit 0
           fi
-          gh workflow run healthcheck.yml -R "$GITHUB_REPOSITORY" --ref main
+          retry gh workflow run healthcheck.yml -R "$GITHUB_REPOSITORY" --ref main
           echo "Sağlık denetimi başlatıldı."
