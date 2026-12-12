@@ -1,7 +1,7 @@
 # MODEL_BRIDGE — Uygulamalar Arası Ortak Hafıza
 
 > **Son Aktif Uygulama:** Claude Masaüstü  
-> **Son Güncelleme:** 6 Aralık 2026 08:30 (UTC+3) — **YAYINDA (build 19, Sağlık Kontrolü TÜM KAPILAR YEŞİL). Hafifletme ve arayüz sadeleştirme: ölü kod temizlendi, kart ayrıntıları ilk açılışta kuruluyor (arşiv 44.832 → 4.972 DOM düğümü), ekran teslimat/iade, güncel durum ve bekleyen incelemeler etrafında sadeleşti; boş tarihli sipariş artık görünür. Dal `claude/hafifletme-sadelestirme` kullanıcı onayıyla `main`'e birleştirildi. Önceki açık konu (05.12'de işlenemeyen 23 sipariş) KAPANDI.**
+> **Son Güncelleme:** 12 Aralık 2026 (UTC+3) — **İş akışları geçici GitHub/apt hatalarına karşı sağlamlaştırıldı (dal `fix/ci-gecici-hata-yeniden-deneme`). 10.12'de tek bir HTTP 503 senkron zincirini kopardı, veri ~13,5 saat güncellenmedi; artık yeniden deneniyor. Uygulama koduna dokunulmadı.**
 
 ### Kalıcı Stratejik Limit & Model Yönlendirme Kuralı (`.agent/rules/quota-strategy.md`)
 - Standart UI, etiket, CSS ve önizleme işleri **Antigravity (`Gemini 4 Hydrogen Medium/High`)** üzerinden yürütülür; **Claude CLI** kotası yalnızca kritik mimari ve karmaşık hata ayıklama için korunur.
@@ -9,7 +9,21 @@
 
 ---
 
-## 📌 SON DURUM ÖZETİ — Son Aktif Uygulama: Claude Masaüstü (Hafifletme & Arayüz Sadeleştirme)
+## 📌 SON DURUM ÖZETİ — Son Aktif Uygulama: Claude Masaüstü (İş Akışı Sağlamlaştırma)
+
+| Başlık | Detay |
+|---|---|
+| **Son Aktif Uygulama** | Claude Masaüstü |
+| **Tarih / Saat** | 12.12.2026 (İstanbul) · dal `fix/ci-gecici-hata-yeniden-deneme` |
+| **Denetim (09.12–12.12, son 300 çalıştırma)** | Senkron 186 başarılı / 3 başarısız, Sağlık Kontrolü 11 yeşil / 1 kırmızı (10.12 21:04Z), Pages 98/98. 12.12 05:16Z Sağlık Kontrolü yeşil; pytest 165/165 (değişiklik öncesi). |
+| **Kök Neden 1 (kanıtlı)** | `sync.yml` `next` işi 20 dk beklemeden sonraki tek `gh` çağrısında `HTTP 503: Service Unavailable` aldı ([run 48580573367](https://github.com/burakkayadev/qv-takip-b5d52d35/actions/runs/48580573367), 10.12 15:48Z); yeniden deneme yoktu, zincir koptu. Yedek cron (3 günde yalnızca 9 kez çalıştı) zinciri ancak 11.12 04:44Z'de başlattı → veri ~13,5 saat eski kaldı; 21:04Z Sağlık Kontrolü Kapı 1/2/3 kırmızı (Kapı 3: 2000221766 bayat veri yüzünden). |
+| **Kök Neden 2 (kanıtlı)** | `playwright install --with-deps chromium` apt `exit code 100` ile düştü (runs 48439972479, 48543830911). Aynı adım `action.yml`'de de var: düşerse uygulamadan gönderilen işlem portala hiç ulaşmaz. |
+| **Düzeltme** | Yeni `.github/scripts/retry.sh` (artan beklemeli yeniden deneme; son kodu korur, hatayı yutmaz). Playwright kurulumu `sync/action/healthcheck/portal_audit.yml`'de 3 deneme (30/60 sn). `next` işindeki `gh run list` / `gh workflow run` (zincir + sağlık denetimi başlatma) satır içi `retry` ile 5 deneme (15→120 sn); `next` `timeout-minutes` 30 → 40. `action.yml` "Senkronu tetikle" 5 deneme. Yeni test `tests/test_workflow_retry.py` (8 test; eski iş akışlarında 6'sı KIRMIZI). |
+| **Doğrulama** | pytest 173/173. Değişen 4 iş akışı PyYAML ile ayrıştırıldı; `retry` içeren 8 `run` bloğu `bash -n` temiz. `retry.sh` davranışı: 2×503 sonrası 3. denemede başarı, çıktı aynen geçer, sürekli hatada kod korunur (7). |
+| **Dokunulmayanlar** | `index.html`, `sw.js`, `version.json`, Python betikleri, veri şeması, concurrency grupları, `backup.yml` (apt adımı; kritik değil). |
+| **Bir Sonraki Uygulamanın Yapacağı İş** | Dal kullanıcı onayıyla `main`'e birleştirilip gönderildikten sonra ilk senkron/sağlık çalıştırmalarının yeşil olduğunu doğrulamak. Durum asla tahminle yazılmaz. |
+
+### Önceki kayıt — Claude Masaüstü (06.12.2026 08:15) · Hafifletme & Arayüz Sadeleştirme
 
 | Başlık | Detay |
 |---|---|
