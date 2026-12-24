@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Quietvox sistem denetimi — 5 SERT KAPI. Biri bile kırmızıysa çıkış kodu 1 (+ e-posta uyarısı).
 
-  Kapı 1  Veri tazeliği: yayındaki data.json generated_at ≤ 90 dk ve durum "ok".
+  Kapı 1  Veri tazeliği: yayındaki data.json generated_at ≤ 90 dk ve durum "ok" (en çok 5 siparişin
+          ayrıntısı okunamadıysa da yeşil).
   Kapı 2  İş akışları: son 24 saatte başarısız sync.yml / action.yml çalıştırması, kendisinden
           sonraki başarılı bir çalıştırmayla (işlemde: aynı siparişler) telafi edilmemişse kırmızı.
+          data.json'a göre yapılacak işi kalmamış (istenen durumda, iptal, kayıp, mükerrer) siparişin
+          işlemi de telafi edilmiş sayılır.
   Kapı 3  Portal ↔ data.json: canlı portal SALT OKUNUR okunur (portal_audit.py); en az 15 kayıt
           (hedef 3 sipariş data.json penceresindeyken dahil) karşılaştırılır; tek uyuşmazlık kırmızı.
+          Son senkrondan sonra portalda yapılmış değişiklik hata sayılmasın diye uyuşmazlıkta
+          birkaç dakika sonra güncel data.json ile bir kez daha bakılır.
   Kapı 4  Canlı uygulama: ?t= ile taze veri, gerçek duruma bağlı rozet, doğru sayaçlar (ui_gates.py).
   Kapı 5  Sıfır gerileme: hata yok, filtreler, Otele Göre Grupla, radar, tek sayfa PDF, sürüm (ui_gates.py).
 
@@ -54,9 +59,19 @@ RUN_WINDOW = timedelta(hours=24)
 MIN_COMPARED = 15
 FAILED_CONCLUSIONS = frozenset({"failure", "timed_out", "startup_failure"})
 DEPLOY_WAIT_SECONDS = 600
+RECHECK_WAIT_SECONDS = 300  # sağlık denetimiyle aynı anda başlayan senkronun bitmesine yeter
+# İşlemden geriye yapılacak iş kalmayan durumlar: iadesi alınan sipariş önce Delivered olmuştur; iptal,
+# kayıp ve mükerrer siparişe işlem yapılmaz (qv_action.py reddeder, uygulama yeniden göndermez)
+CLOSED_STATUSES = ("cancelled", "lost", "duplicated")
+DONE_STATUSES = {"delivered": ("delivered", "returned", *CLOSED_STATUSES), "returned": ("returned", *CLOSED_STATUSES)}
+ACTION_LISTS = {"delivered": "deliveries", "returned": "returns"}  # işlemin baktığı takvimin data.json'daki adı
 ALL_GATES = (1, 2, 3, 4, 5)
 LOCAL_HOSTS = ("http://localhost", "http://127.0.0.1")
 _ORDER_ID_RE = re.compile(r"\b\d{6,15}\b")
+_ORDER_DAY_RE = re.compile(r"\b(\d{6,15}):(\d{4}-\d{2}-\d{2})\b")
+# Birkaç siparişin belgesi okunamadıysa liste yine tazedir ve eski ayrıntı korunur: arıza sayılmaz.
+# Bekçi (dis-kontrol/Code.gs) aynı kuralı kullanır.
+_FEW_DETAILS_RE = re.compile(r"[1-5] etkinliğin detayı okunamadı\.")
 _VERSION_LINE_RE = re.compile(r"var CURRENT_BUILD = \d+;|const VERSION = 'b\d+';")
 
 
@@ -82,10 +97,12 @@ def gate_freshness(document: dict[str, Any] | None, error: str = "",
     problems = []
     if age > MAX_DATA_AGE_MINUTES:
         problems.append(f"veri {round(age)} dk eski (son çekim {stamp})")
-    status = str(document.get("status") or "")
-    if status != "ok":
-        problems.append(f"veri durumu '{status}' {document.get('status_message') or ''}".strip())
-    return gate(name, not problems, "; ".join(problems) or f"veri {round(age)} dk önce çekildi ({stamp}), durum ok")
+    status, message = str(document.get("status") or ""), str(document.get("status_message") or "")
+    few_details = status == "partial" and _FEW_DETAILS_RE.fullmatch(message)
+    if status != "ok" and not few_details:
+        problems.append(f"veri durumu '{status}' {message}".strip())
+    return gate(name, not problems, "; ".join(problems)
+                or f"veri {round(age)} dk önce çekildi ({stamp}), {message if few_details else 'durum ok'}")
 
 
 # --- Kapı 2: iş akışı çalıştırmaları ---------------------------------------------------------------
@@ -114,8 +131,26 @@ def sync_covered(run: dict[str, Any], later: list[dict[str, Any]]) -> bool:
     return bool(later)
 
 
-def action_covered(run: dict[str, Any], later: list[dict[str, Any]]) -> bool:
-    """İşlem hatası yalnızca AYNI siparişler sonradan aynı işlemle başarılı olduysa telafi edilmiştir."""
+def order_closed(document: dict[str, Any] | None, kind: str, oid: str, wanted: set[str]) -> bool:
+    """data.json'a göre siparişin istenen günlerinde yapılacak iş kalmamış mı?
+
+    Portalda günü değişen siparişin istenen günü belgede yoktur: o zaman siparişin bütün günlerine bakılır.
+    Belgedeki gün sayısı istenenden azsa eksik gün taşınmış sayılmaz.
+    """
+    days: dict[str, bool] = {}
+    for order in (document or {}).get(ACTION_LISTS.get(kind, "")) or []:
+        if isinstance(order, dict) and portal_audit._REPEAT_SUFFIX.sub("", str(order.get("id") or "")) == oid:
+            day = str(order.get("date") or "")
+            days[day] = days.get(day, True) and order.get("status") in DONE_STATUSES[kind]
+    if wanted <= days.keys():
+        return all(days[day] for day in wanted)
+    return len(days) >= len(wanted) and all(days.values())
+
+
+def action_covered(run: dict[str, Any], later: list[dict[str, Any]],
+                   document: dict[str, Any] | None = None) -> bool:
+    """İşlem hatası, AYNI siparişler sonradan aynı işlemle başarılı olduysa ya da data.json'a göre onlarda
+    yapılacak iş kalmadıysa telafi edilmiştir (toplu işlemde yalnızca kalan siparişler yeniden gönderilir)."""
     kind, ids = _action_key(run)
     if not ids:
         return any(_action_key(other)[0] == kind for other in later)
@@ -124,7 +159,10 @@ def action_covered(run: dict[str, Any], later: list[dict[str, Any]]) -> bool:
         other_kind, other_ids = _action_key(other)
         if other_kind == kind:
             covered |= other_ids
-    return ids <= covered
+    wanted: dict[str, set[str]] = {}
+    for oid, day in _ORDER_DAY_RE.findall(str(run.get("displayTitle") or "")):
+        wanted.setdefault(oid, set()).add(day)
+    return all(oid in wanted and order_closed(document, kind, oid, wanted[oid]) for oid in ids - covered)
 
 
 def uncompensated(runs: list[dict[str, Any]], now: datetime,
@@ -143,7 +181,8 @@ def uncompensated(runs: list[dict[str, Any]], now: datetime,
 
 
 def gate_workflow_runs(now: datetime | None = None,
-                       fetch: Callable[[str, int], list[dict[str, Any]]] = gh_runs) -> dict[str, Any]:
+                       fetch: Callable[[str, int], list[dict[str, Any]]] = gh_runs,
+                       document: dict[str, Any] | None = None) -> dict[str, Any]:
     name = "Kapı 2 · İş akışları (24 sa, telafisiz hata yok)"
     now = now or datetime.now(timezone.utc)
     try:
@@ -151,7 +190,8 @@ def gate_workflow_runs(now: datetime | None = None,
     except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
         return gate(name, False, f"çalıştırma listesi okunamadı: {exc}")
     bad = [("sync.yml", r) for r in uncompensated(sync_runs, now, sync_covered)]
-    bad += [("action.yml", r) for r in uncompensated(action_runs, now, action_covered)]
+    bad += [("action.yml", r) for r in uncompensated(
+        action_runs, now, lambda run, later: action_covered(run, later, document))]
     if bad:
         rows = "; ".join(f"{wf} '{r.get('displayTitle')}' {r.get('createdAt')} {r.get('conclusion')} {r.get('url')}"
                          for wf, r in bad[:6])
@@ -218,7 +258,7 @@ def run_gates(gates: tuple[int, ...], app_url: str, pin: str, simulate_fresh: bo
     """Seçilen kapıları sırayla çalıştırır ve rapor sözlüğünü döner."""
     checks: list[dict[str, Any]] = []
     document, error = None, ""
-    if {1, 3} & set(gates):
+    if {1, 2, 3} & set(gates):
         try:
             document = fetch_live_document(app_url)
         except Exception as exc:
@@ -226,9 +266,17 @@ def run_gates(gates: tuple[int, ...], app_url: str, pin: str, simulate_fresh: bo
     if 1 in gates:
         checks.append(gate_freshness(document, error))
     if 2 in gates:
-        checks.append(gate_workflow_runs())
+        checks.append(gate_workflow_runs(document=document))
     if 3 in gates:
-        checks.append(gate_portal(document))
+        check = gate_portal(document)
+        if not check["ok"] and "uyuşmazlık" in check["detail"]:
+            log.warning("Kapı 3: %s; %d sn sonra yeniden bakılacak.", check["detail"], RECHECK_WAIT_SECONDS)
+            time.sleep(RECHECK_WAIT_SECONDS)
+            try:
+                check = gate_portal(fetch_live_document(app_url))
+            except Exception as exc:
+                log.warning("data.json yeniden okunamadı (%s); ilk sonuç geçerli.", exc)
+        checks.append(check)
     if {4, 5} & set(gates):
         deploy_problem = wait_for_deploy(app_url) if wait_deploy else ""
         gate4, gate5 = asyncio.run(ui_gates.run_ui_gates(app_url, pin, simulate_fresh))

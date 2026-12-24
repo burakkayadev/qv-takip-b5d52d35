@@ -1,3 +1,3 @@
-# Test bağımlılıkları (yalnızca yerel geliştirme; workflow bunları kurmaz)
+# Test bağımlılıkları (yerel geliştirme ve tests.yml)
 -r ../requirements.txt
-pytest>=8
+pytest==9.2.0

@@ -29,16 +29,19 @@ def _term(term: str, inputs: dict[str, str]) -> str:
     match = re.fullmatch(r"'([^']*)'", term)
     if match:
         return match.group(1)
+    match = re.fullmatch(r"format\('([^']*)', (inputs\.\w+)\)", term)
+    if match:
+        return match.group(1).replace("{0}", _term(match.group(2), inputs))
     raise AssertionError(f"Test, bu ifade biçimini değerlendiremiyor: {term!r} — değerlendiriciyi genişletin")
 
 
 def evaluate(expression: str, inputs: dict[str, str]) -> str:
-    """Yalnızca düz metin, `${{ inputs.ad }}` ve `${{ a || b }}` biçimlerini değerlendirir."""
+    """Yalnızca düz metin, `${{ inputs.ad }}`, `${{ a || b }}` ve `${{ a && b || c }}` biçimlerini değerlendirir."""
     def replace(match: re.Match[str]) -> str:
         for part in match.group(1).split("||"):
-            value = _term(part, inputs)
-            if value:
-                return value
+            values = [_term(term, inputs) for term in part.split("&&")]
+            if all(values):
+                return values[-1]
         return ""
     return _EXPR_RE.sub(replace, expression)
 
@@ -70,6 +73,19 @@ def test_grup_adi_siparis_basinadir():
     ikinci = evaluate(expression, dispatch_inputs(1, first_id=2000245418, day="2026-12-01"))
     assert ilk != ikinci
     assert ilk == evaluate(expression, dispatch_inputs(1, first_id=2000221983, day="2026-12-05"))
+
+
+def test_istek_etiketi_basligin_ortasinda_gorunur():
+    """Uygulama kendi çalıştırmasını etiketle bulur; sağlık denetimi başlıktan tür ve siparişleri okur."""
+    import system_check
+
+    expression = re.search(r'^run-name: "(.+)"$', ACTION_YML.read_text(encoding="utf-8"), re.MULTILINE).group(1)
+    inputs = dispatch_inputs(2)
+    untagged = evaluate(expression, inputs)
+    assert untagged == "delivered · 2000265415:2026-12-07,2000265416:2026-12-07 · 2026-12-07"
+    tagged = evaluate(expression, {**inputs, "istek": "abcdefghijklmnop"})
+    assert tagged == untagged.replace("delivered · ", "delivered · abcdefghijklmnop · ")
+    assert system_check._action_key({"displayTitle": tagged}) == system_check._action_key({"displayTitle": untagged})
 
 
 def test_toplu_islem_farkli_ilk_siparis_farkli_gruptur():

@@ -28,7 +28,7 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     # Aynı anda tek senkron; süren iş iptal edilmez, yenisi sıraya girer. Kilit iş düzeyindedir:
     # zincirin bekleyen "next" işi yeni senkronları (ör. bir işlem sonrası) bekletmez.
     concurrency:
@@ -37,19 +37,33 @@ jobs:
     steps:
       - name: Depoyu al
         uses: actions/checkout@v4
+        with:
+          # Sırada beklemişse de dalın güncel ucu: eski data.json ile aynı bildirim ikinci kez gitmesin
+          ref: ${{ github.ref_name }}
 
       - name: Python 3.12 kur
+        id: py
+        continue-on-error: true
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           cache: pip
 
-      - name: Bağımlılıkları kur
-        run: pip install -r requirements.txt
+      # GitHub'ın yeni bilgisayarlarında 3.12 yayımlanmazsa sistem durmasın
+      - name: 3.12 kurulamadıysa en yeni Python'u kur
+        if: steps.py.outcome == 'failure'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
 
-      - name: Playwright Chromium kur
-        # apt/indirme geçici hatası (exit 100) işi düşürmesin: 3 deneme, 30/60 sn ara
-        run: bash .github/scripts/retry.sh 3 30 python -m playwright install --with-deps chromium
+      - name: Bağımlılıkları kur
+        run: bash .github/scripts/retry.sh 3 15 pip install -r requirements.txt || pip install -r requirements-esnek.txt
+
+      - name: Tarayıcıyı hazırla (hazır Chrome, olmazsa Playwright Chromium)
+        # apt/indirme geçici hatası (exit 100) işi düşürmesin: 3 deneme, 30/60 sn ara. Adım sınırı iş
+        # sınırından önce dolar: iş sınırında kesilen çalıştırmada failure() adımları (bildirim) çalışmaz.
+        timeout-minutes: 10
+        run: bash .github/scripts/chrome-hazir.sh || bash .github/scripts/retry.sh 3 30 python -m playwright install --with-deps --only-shell chromium || bash .github/scripts/esnek-kur.sh
 
       # auto: sırası gelen hatırlatma (08:00 / 13:00 / 18:00 İstanbul, 3 saatlik pencere) günde
       # BİR kez gönderilir; scraper.py gönderileni data.json'a işler (zincir sık çalışsa da tekrar
@@ -70,6 +84,7 @@ jobs:
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
 
       - name: Kazıyıcıyı çalıştır
+        timeout-minutes: 12
         env:
           QV_USER: ${{ secrets.QV_USER }}
           QV_PASS: ${{ secrets.QV_PASS }}
@@ -93,7 +108,17 @@ jobs:
           QV_WINDOW_DAYS: '32'
           # Bildirime dokununca açılacak uygulama adresi
           APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
-        run: python scraper.py
+        run: |
+          code=0
+          python scraper.py || code=$?
+          # 1 = genel hata; sorun çalıştırıcıdaki hazır Chrome olabilir: Playwright Chromium ile bir kez daha
+          # denenir. 3 = giriş reddedildi: yeniden denenmez.
+          if [ "$code" = 1 ] && [ -n "${QV_BROWSER_CHANNEL:-}" ]; then
+            bash .github/scripts/retry.sh 3 30 python -m playwright install --with-deps --only-shell chromium
+            code=0
+            QV_BROWSER_CHANNEL='' python scraper.py || code=$?
+          fi
+          exit "$code"
 
       # Giriş başarısız olsa bile (login_failed durumu) data.json commit edilebilmeli.
       # Yalnızca data.json eklenir; cookies.json ve debug/ asla commit edilmez.
@@ -122,7 +147,8 @@ jobs:
         run: |
           if [ -z "$NTFY_TOPIC" ]; then echo "NTFY_TOPIC tanımlı değil; bildirim atlanıyor."; exit 0; fi
           if grep -q '"status":"login_failed"' data.json; then echo "Giriş hatası ayrıca bildirildi."; exit 0; fi
-          previous=$(gh run list -R "$GITHUB_REPOSITORY" -w sync.yml -s completed -L 1 --json conclusion --jq '.[0].conclusion')
+          # Sırada iptal edilenler sayılmaz; önceki sonuç okunamazsa susmak yerine bildirilir
+          previous=$(gh run list -R "$GITHUB_REPOSITORY" -w sync.yml -s completed -L 20 --json conclusion --jq '[.[].conclusion | select(. != "cancelled")][0] // "success"') || previous=success
           if [ "$previous" != "success" ]; then echo "Önceki çalıştırma da başarısızdı ($previous); tekrar bildirilmiyor."; exit 0; fi
           curl -sS --fail -H "Title: Quietvox" -H "Priority: high" \
             -H "Click: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
@@ -150,7 +176,17 @@ jobs:
           # 503 (run 48580573367) zinciri kopardı, yedek cron ancak ~13 saat sonra başlattı.
           # Bu iş depoyu almadığı için .github/scripts/retry.sh'in satır içi eşi: 5 deneme, 15→120 sn.
           retry() { local d=15 i; for i in 1 2 3 4 5; do "$@" && return 0; [ "$i" = 5 ] && return 1; echo "Deneme $i başarısız; $d sn sonra yeniden: $*" >&2; sleep "$d"; d=$((d * 2)); done; }
-          sleep 1200
+          # Yerini yenisi almışsa beklemeyi bırakır: boşuna bekleyen işler GitHub'ın eşzamanlı iş sınırını
+          # doldurup yeni işlemleri sırada bekletmesin.
+          for i in 1 2 3 4 5 6 7 8 9; do
+            sleep 120
+            newest=$(gh run list -R "$GITHUB_REPOSITORY" -w sync.yml -b main -L 1 --json databaseId --jq '.[0].databaseId') || continue
+            if [ -n "$newest" ] && [ "$newest" != "$GITHUB_RUN_ID" ]; then
+              echo "Daha yeni bir senkron ($newest) zinciri devraldı; beklenmiyor."
+              exit 0
+            fi
+          done
+          sleep 120
           # Yalnızca main'deki çalıştırmalara bakılır: başka dalda başlatılan bir senkron zinciri koparmaz
           newest=$(retry gh run list -R "$GITHUB_REPOSITORY" -w sync.yml -b main -L 1 --json databaseId --jq '.[0].databaseId')
           if [ "$newest" != "$GITHUB_RUN_ID" ]; then
@@ -172,7 +208,8 @@ jobs:
             5|11|17) ;;
             *) echo "Sağlık denetimi saati değil ($hour UTC)."; exit 0 ;;
           esac
-          last=$(retry gh run list -R "$GITHUB_REPOSITORY" -w healthcheck.yml -L 1 --json createdAt --jq '.[0].createdAt // ""')
+          # Push sonrası çalıştırma sayılmaz: o yalnızca 4. ve 5. kapıyı denetler
+          last=$(retry gh run list -R "$GITHUB_REPOSITORY" -w healthcheck.yml -L 20 --json createdAt,event --jq '[.[] | select(.event != "push")][0].createdAt // ""')
           if [ -n "$last" ] && [ $(( $(date -u +%s) - $(date -u -d "$last" +%s) )) -lt 7200 ]; then
             echo "Son sağlık denetimi 2 saatten yeni ($last); atlanıyor."
             exit 0

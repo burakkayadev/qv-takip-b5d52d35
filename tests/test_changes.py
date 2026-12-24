@@ -2,6 +2,8 @@
 import copy
 from datetime import date, datetime, timezone
 
+import pytest
+
 import scraper
 
 TODAY = date(2026, 11, 15)
@@ -44,6 +46,13 @@ def test_cancel_and_date_change():
     assert lines[1].endswith("tarih 16.11→18.11")
 
 
+@pytest.mark.parametrize("before, after", [("2026-11-16", "2026-12-05"), ("2026-12-05", "2026-11-16")])
+def test_moving_out_of_or_into_the_watched_week_is_reported(before, after):
+    _updated, lines = scraper.annotate_changes(_doc(_order(day=before)), _doc(_order(day=after)), TODAY, NOW)
+
+    assert len(lines) == 1 and "tarih" in lines[0]
+
+
 def test_no_alarm_for_unchanged_far_unreadable_or_demo_orders():
     unchanged = _doc(_order())
     far_prev, far_now = _doc(_order(day="2026-12-20")), _doc(_order(day="2026-12-20", pax="30"))
@@ -79,6 +88,7 @@ def test_change_message_is_capped():
 def test_reminder_click_targets():
     assert scraper.reminder_click("morning", "⚠️ Almayı unuttun: 1 iade") == "?tab=returns&filter=overdue"
     assert scraper.reminder_click("evening", "📦 Yarın 2 Teslimat var.") == "?filter=tomorrow"
+    assert scraper.reminder_click("evening", "🔄 Yarın 1 İade Alımı var.") == "?tab=returns&filter=tomorrow"
     assert scraper.reminder_click("noon", "🔄 Bugün 1 İade Alımı bekliyor.") == "?tab=returns&filter=today"
     assert scraper.reminder_click("morning", "📦 Bugün 3 Teslimat bekliyor.") == "?tab=deliveries&filter=today"
 

@@ -1,0 +1,298 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Bekçi ve aracı testi</title>
+<pre id="out">çalışıyor…</pre>
+<script>
+// Google servislerinin sahteleri: ağa çıkılmaz, bildirim gönderilmez, GitHub'a istek gitmez.
+var H = 3600e3, saat, ozellik, posta, ntfy, tetik, yanit, postaBozuk, ntfyKod, bellek, gh, istekler, uyku, kilitDolu, izinEksik;
+Date.now = function () { return saat; };
+var PropertiesService = { getScriptProperties: function () { return {
+  getProperty: function (k) { return k in ozellik ? ozellik[k] : null; },
+  setProperty: function (k, v) { ozellik[k] = v; },
+  deleteProperty: function (k) { delete ozellik[k]; } }; } };
+var MailApp = { sendEmail: function (a, b, m) { if (postaBozuk) throw new Error('kota'); posta.push(b + '|' + m); } };
+var Session = { getEffectiveUser: function () { return { getEmail: function () { return 'test@example.com'; } }; } };
+var Utilities = { formatDate: function (d) { return d.toISOString(); }, sleep: function (ms) { uyku += ms; } };
+var CacheService = { getScriptCache: function () { return {
+  get: function (k) { return bellek[k] || null; }, put: function (k, v) { bellek[k] = v; } }; } };
+var LockService = { getScriptLock: function () { return {
+  waitLock: function () { if (kilitDolu) throw new Error('Kilit alınamadı'); }, releaseLock: function () {} }; } };
+var ContentService = { MimeType: { JSON: 'json' }, createTextOutput: function (t) {
+  return { metin: t, setMimeType: function () { return this; } }; } };
+var UrlFetchApp = { fetch: function (u, o) {
+  if (u.indexOf('https://ntfy.sh/') === 0) {
+    if (ntfyKod === 200) ntfy.push(JSON.parse(o.payload));
+    return { getResponseCode: function () { return ntfyKod; } };
+  }
+  if (u.indexOf(GITHUB) === 0) {
+    var anahtar = o.method + ' ' + u.slice(GITHUB.length);
+    istekler.push(anahtar + (o.payload ? ' ' + o.payload : ''));
+    var c = null;
+    Object.keys(gh).forEach(function (k) { if (anahtar.indexOf(k) === 0) c = gh[k]; });
+    if (typeof c === 'function') c = c(anahtar);
+    c = c || { kod: 404 };
+    if (c.hata) throw new Error(c.hata);
+    return { getResponseCode: function () { return c.kod || 200; }, getHeaders: function () { return c.ust || {}; },
+             getContentText: function () { return c.veri ? JSON.stringify(c.veri) : ''; } };
+  }
+  if (yanit.hata) throw new Error(yanit.hata);
+  return { getResponseCode: function () { return yanit.kod || 200; },
+           getContentText: function () { return yanit.metin; } };
+} };
+var ScriptApp = {
+  AuthMode: { FULL: 'full' },
+  requireAllScopes: function () { if (izinEksik) throw new Error('Authorization is required to perform that action.'); },
+  getProjectTriggers: function () { return tetik.map(function (f) { return { getHandlerFunction: function () { return f; } }; }); },
+  deleteTrigger: function (t) { tetik.splice(tetik.indexOf(t.getHandlerFunction()), 1); },
+  newTrigger: function (f) { return { timeBased: function () { return { everyMinutes: function () { return { create: function () { tetik.push(f); } }; } }; } }; }
+};
+var SIFRE = 'cok-uzun-sifre-1';
+function sifirla() {
+  saat = Date.parse('2026-12-24T12:00:00Z');
+  ozellik = { NTFY_TOPIC: 'x', GITHUB_TOKEN: 't', UYGULAMA_SIFRESI: SIFRE };
+  posta = []; ntfy = []; tetik = []; postaBozuk = false; ntfyKod = 200; bellek = {}; istekler = []; uyku = 0; kilitDolu = izinEksik = false;
+  gh = {
+    'get /actions/workflows?': { veri: { workflows: [{ id: 1, name: 'Senkron', state: 'active' }] } },
+    'get /actions/workflows/sync.yml': { veri: { workflow_runs: [] } },
+    'get /actions/workflows/action.yml': { veri: { workflow_runs: [] } },
+    'get /actions/secrets/public-key': { veri: { key_id: '1', key: 'a' } },
+    'post /actions/workflows/': { kod: 204 },
+    'post /actions/runs/': { kod: 201 },
+    'put /actions/': { kod: 204 }
+  };
+}
+function veri(yasSaat, durum, mesaj) {
+  yanit = { metin: JSON.stringify({ status: durum || 'ok', status_message: mesaj || '',
+    generated_at: new Date(saat - yasSaat * H).toISOString() }) };
+}
+function kos(yasDk, ek) {
+  return Object.assign({ id: 9, status: 'completed', conclusion: 'success', run_attempt: 1,
+    created_at: new Date(saat - yasDk * 60e3).toISOString() }, ek);
+}
+function gunlukSay(tur, is) {
+  var asil = console[tur], n = 0;
+  console[tur] = function () { n++; };
+  try { is(); } finally { console[tur] = asil; }
+  return n;
+}
+function gonderilen(on) { return istekler.filter(function (i) { return i.indexOf(on) === 0; }); }
+function sor(ek) {
+  return JSON.parse(doPost({ postData: { contents: JSON.stringify(Object.assign({ sifre: SIFRE }, ek)) } }).metin);
+}
+</script>
+<script src="Code.gs"></script>
+<script>
+var satir = [], kaldi = 0;
+function esit(ad, gercek, beklenen) {
+  var ok = JSON.stringify(gercek) === JSON.stringify(beklenen);
+  if (!ok) kaldi++;
+  satir.push((ok ? 'GEÇTİ ' : 'KALDI ') + ad + (ok ? '' : ' → ' + JSON.stringify(gercek)));
+}
+function test(ad, f) { sifirla(); try { f(ad); } catch (e) { kaldi++; satir.push('KALDI ' + ad + ' → ' + e.message); } }
+var BASLAT = 'post /actions/workflows/sync.yml/dispatches';
+
+// --- Uyarı
+test('taze veri: bildirim ve onarım yok', function (a) { veri(0.9); kontrol(); esit(a, [posta.length + ntfy.length, gonderilen('post').length], [0, 0]); });
+test('eski veri: iki kanaldan uyarı', function (a) { veri(4); kontrol(); esit(a, [posta.length, ntfy.length, ntfy[0].priority], [1, 1, 4]); });
+test('sorun sürerken 6 saatte bir', function (a) {
+  veri(4); var sabit = yanit; for (var i = 0; i < 25; i++) { yanit = sabit; kontrol(); saat += H / 2; }
+  esit(a, posta.length, 3); });
+test('düzelince tek bildirim', function (a) {
+  veri(4); kontrol(); saat += H; veri(0.1); kontrol(); kontrol();
+  esit(a, posta.map(function (p) { return p.split('|')[0]; }), ['Quietvox verisi güncellenmiyor', 'Quietvox düzeldi']); });
+test('giriş hatası: tarih taze olsa da uyarır', function (a) {
+  veri(0); kontrol(); saat += 4 * H; veri(0, 'login_failed', 'Giriş başarısız'); kontrol();
+  esit(a, [posta.length, posta[0].indexOf('Giriş başarısız') > 0], [1, true]); });
+test('kısa süreli erişim hatası: sessiz', function (a) { veri(0.5); kontrol(); saat += H; yanit = { hata: 'DNS' }; kontrol(); esit(a, posta.length, 0); });
+test('uzun süreli HTTP 404: uyarır', function (a) { veri(0); kontrol(); saat += 4 * H; yanit = { kod: 404 }; kontrol(); esit(a, [posta.length, posta[0].indexOf('404') > 0], [1, true]); });
+test('bozuk JSON çökertmez', function (a) { yanit = { metin: '<html>' }; kontrol(); esit(a, posta.length, 0); });
+test('ilk günden hiç veri yok: 3 saat sonra uyarır', function (a) { yanit = { kod: 500 }; kontrol(); saat += 4 * H; kontrol(); esit(a, posta.length, 1); });
+test('ntfy 429: e-posta yine gider', function (a) { ntfyKod = 429; veri(4); kontrol(); esit(a, [posta.length, 'SON_UYARI' in ozellik], [1, true]); });
+test('iki kanal da bozuk: uyarıldı sayılmaz, onarım yine yapılır', function (a) {
+  ntfyKod = 429; postaBozuk = true; veri(4); var h = 0;
+  try { kontrol(); } catch (e) { h = e.message === 'Hiçbir bildirim gönderilemedi.' ? 1 : e.message; }
+  esit(a, [h, 'SON_UYARI' in ozellik, gonderilen(BASLAT).length], [1, false, 1]); });
+test('ntfy kanalı yoksa yalnız e-posta', function (a) { delete ozellik.NTFY_TOPIC; veri(4); kontrol(); esit(a, [posta.length, ntfy.length], [1, 0]); });
+test('GitHub tamamen çökse de uyarı gider', function (a) {
+  gh = { 'get ': { hata: 'zaman aşımı' } }; veri(4); kontrol(); esit(a, posta.length, 1); });
+test('uyarı, GitHub beklenmeden gider (betik süre sınırında kesilse de)', function (a) {
+  var once = []; gh['get /actions/workflows?'] = function () { once.push(posta.length); return { hata: 'zaman aşımı' }; };
+  veri(4); kontrol(); esit(a, once, [1, 1, 1]); });
+test('birkaç siparişin ayrıntısı okunamadı: uyarmaz; çoğu ya da takvim okunamadı: uyarır', function (a) {
+  esit(a, ['1 etkinliğin detayı okunamadı.', '128 etkinliğin detayı okunamadı.',
+    'Şu takvimler okunamadı, eski kayıtlar korundu: Calendar Return. 1 etkinliğin detayı okunamadı.'].map(function (mesaj) {
+    sifirla(); veri(0); kontrol(); saat += 4 * H; veri(0.1, 'partial', mesaj); kontrol(); return posta.length; }), [0, 1, 1]); });
+
+// --- Onarım
+test('zincir durdu: senkron başlatılır, uyarı eşiğinden önce', function (a) {
+  veri(1.5); gh['get /actions/workflows/sync.yml'].veri.workflow_runs = [kos(100)]; kontrol();
+  esit(a, [gonderilen(BASLAT).length, posta.length, JSON.parse(ozellik.ONARIM_NOTU).metin], [1, 0, 'Duran senkron yeniden başlatıldı']); });
+test('zincir yaşıyor: araya girilmez', function (a) {
+  veri(1.5); gh['get /actions/workflows/sync.yml'].veri.workflow_runs = [kos(20, { status: 'in_progress', conclusion: null })]; kontrol();
+  esit(a, gonderilen('post').length, 0); });
+test('takılan senkron: iptal + başlat', function (a) {
+  veri(2); gh['get /actions/workflows/sync.yml'].veri.workflow_runs = [kos(110, { id: 7, status: 'in_progress', conclusion: null })]; kontrol();
+  esit(a, gonderilen('post').map(function (i) { return i.split(' ')[1]; }), ['/actions/runs/7/cancel', '/actions/workflows/sync.yml/dispatches']); });
+test('takılan senkronun arkasında yenisi bekliyor: takılan iptal edilir, yenisi kalır', function (a) {
+  veri(2); gh['get /actions/workflows/sync.yml'].veri.workflow_runs = [
+    kos(10, { id: 8, status: 'queued', conclusion: null }), kos(110, { id: 7, status: 'in_progress', conclusion: null })]; kontrol();
+  esit(a, gonderilen('post'), ['post /actions/runs/7/cancel']); });
+test('onarım 40 dakikadan sık denenmez', function (a) {
+  veri(2); var s = yanit; kontrol(); saat += 15 * 60e3; yanit = s; kontrol(); saat += 15 * 60e3; kontrol(); esit(a, gonderilen(BASLAT).length, 1);
+});
+test('senkron başlatılamadıysa sonraki turda yeniden denenir, başlayınca 40 dakika beklenir', function (a) {
+  var kod = 503, iz = []; gh['post /actions/workflows/'] = function () { return { kod: kod }; }; veri(1.5); var s = yanit;
+  for (var i = 0; i < 5; i++) { var once = gonderilen(BASLAT).length; yanit = s; kontrol(); iz.push(gonderilen(BASLAT).length - once); kod = 204; saat += 15 * 60e3; }
+  esit(a, iz, [3, 1, 0, 0, 1]); });
+test('kapanan iş akışı açılır, elle kapatılana dokunulmaz', function (a) {
+  veri(0.2); gh['get /actions/workflows?'].veri.workflows = [{ id: 5, name: 'A', state: 'disabled_inactivity' }, { id: 6, name: 'B', state: 'disabled_manually' }];
+  kontrol(); esit(a, gonderilen('put'), ['put /actions/workflows/5/enable']); });
+test('iş akışı açılamadıysa "açıldı" yazılmaz', function (a) {
+  veri(0.2); gh['get /actions/workflows?'].veri.workflows = [{ id: 5, name: 'A', state: 'disabled_inactivity' }]; gh['put /actions/'] = { kod: 403 };
+  kontrol(); esit(a, 'ONARIM_NOTU' in ozellik, false); });
+var IS = 'get /actions/workflows/action.yml';
+test('yarıda kalan işlem bir kez yeniden denenir', function (a) {
+  veri(0.2); gh[IS].veri.workflow_runs = [kos(20, { id: 3, conclusion: 'failure', display_title: 'delivered · 2000221938:2026-12-25 · 2026-12-25' })];
+  kontrol(); esit(a, gonderilen('post'), ['post /actions/runs/3/rerun-failed-jobs']); });
+test('ikinci deneme de bozulduysa bırakılır', function (a) {
+  veri(0.2); gh[IS].veri.workflow_runs = [kos(20, { conclusion: 'failure', run_attempt: 2, display_title: 'delivered · 2000221938:2026-12-25 · x' })];
+  kontrol(); esit(a, gonderilen('post').length, 0); });
+test('aynı siparişe daha yeni istek varsa eskisi denenmez', function (a) {
+  veri(0.2); gh[IS].veri.workflow_runs = [
+    kos(5, { id: 4, display_title: 'returned · 2000221938:2026-12-25,2000222022:2026-12-26 · x' }),
+    kos(20, { id: 3, conclusion: 'failure', display_title: 'delivered · 2000222022:2026-12-26 · x' })];
+  kontrol(); esit(a, gonderilen('post').length, 0); });
+var LISTE = []; for (var n = 1; n <= 15; n++) LISTE.push((2000221900 + n) + ':2026-12-25');
+var TOPLU = { id: 3, conclusion: 'failure', display_title: 'delivered · kqzabcdefghijmnp · ' + LISTE.join(',') + ' · 2026-12-25' };
+test('istek etiketli toplu işlem: numaralar doğru okunur, bir kez yeniden denenir', function (a) {
+  veri(0.2); gh[IS].veri.workflow_runs = [kos(20, TOPLU)]; kontrol();
+  esit(a, [gonderilen('post'), JSON.parse(ozellik.ONARIM_NOTU).metin],
+    [['post /actions/runs/3/rerun-failed-jobs'], 'Yarıda kalan işlem yeniden denendi: 2000221901, 2000221902, 2000221903 ve 12 sipariş daha']); });
+test('toplu işlemin bir siparişi yeniden gönderildiyse toplu işlem denenmez', function (a) {
+  veri(0.2); gh[IS].veri.workflow_runs = [kos(5, { id: 4, status: 'in_progress', conclusion: null,
+    display_title: 'delivered · abcdefghijklmnop · 2000221915:2026-12-25 · 2026-12-25' }), kos(20, TOPLU)];
+  kontrol(); esit(a, gonderilen('post').length, 0); });
+test('40 işlem art arda gönderilmişse eskisi de görülür', function (a) {
+  var liste = []; for (var i = 0; i < 40; i++) liste.push(kos(i + 1, { id: 100 + i, display_title: 'delivered · ' + (2000230000 + i) + ':2026-12-25 · x' }));
+  liste.push(kos(50, TOPLU));
+  gh[IS] = function (istek) { return { veri: { workflow_runs: liste.slice(0, Number(/per_page=(\d+)/.exec(istek)[1])) } }; };
+  veri(0.2); kontrol(); esit(a, gonderilen('post'), ['post /actions/runs/3/rerun-failed-jobs']); });
+function vazgec(no) { return sor({ yontem: 'POST', yol: '/vazgec', govde: { siparis: no } }).kod; }
+test('vazgeçilen siparişin işlemi yeniden denenmez', function (a) {
+  veri(0.2); gh[IS].veri.workflow_runs = [kos(20, TOPLU), kos(25, { id: 2, conclusion: 'failure', display_title: 'returned · 2000222022:2026-12-24 · x' })];
+  var kod = vazgec('2000221902'); kontrol(); esit(a, [kod, gonderilen('post')], [204, ['post /actions/runs/2/rerun-failed-jobs']]); });
+test('vazgeçtikten sonra yeniden gönderilen işlem yine korunur', function (a) {
+  vazgec('2000221938'); vazgec('2000221939'); saat += 10 * 60e3; veri(0.2);
+  gh[IS].veri.workflow_runs = [kos(5, { id: 4, conclusion: 'failure', display_title: 'delivered · 2000221938:2026-12-25 · x' }),
+    kos(20, { id: 3, conclusion: 'failure', display_title: 'delivered · 2000221939:2026-12-25 · x' })];
+  kontrol(); esit(a, gonderilen('post'), ['post /actions/runs/4/rerun-failed-jobs']); });
+test('vazgeçme kaydı birikmez, yanlış numara reddedilir', function (a) {
+  vazgec('2000221938'); saat += 3 * H; vazgec('2000221939');
+  esit(a, [vazgec('x'), vazgec(''), Object.keys(JSON.parse(ozellik.VAZGECILEN))], [400, 400, ['2000221939']]); });
+test('kilit alınamazsa vazgeçme kaydedilmez ve telefona bildirilir', function (a) {
+  kilitDolu = true; var ilk = [vazgec('2000221938'), 'VAZGECILEN' in ozellik]; kilitDolu = false;
+  esit(a, ilk.concat(vazgec('2000221938'), 'VAZGECILEN' in ozellik), [500, false, 204, true]); });
+test('eski bozuk işlem denenmez', function (a) {
+  veri(0.2); gh[IS].veri.workflow_runs = [kos(200, { conclusion: 'failure', display_title: 'delivered · 2000221938:2026-12-25 · x' })];
+  kontrol(); esit(a, gonderilen('post').length, 0); });
+test('giriş hatasında işlem yeniden denenmez', function (a) {
+  veri(0.1, 'login_failed'); gh[IS].veri.workflow_runs = [kos(20, { conclusion: 'failure', display_title: 'delivered · 2000221938:2026-12-25 · x' })];
+  kontrol(); esit(a, gonderilen('post').length, 0); });
+test('GitHub 503: üç kez denenir', function (a) {
+  var n = 0; gh['post /actions/workflows/'] = function () { return ++n < 3 ? { kod: 503 } : { kod: 204 }; };
+  veri(2); kontrol(); esit(a, [n, 'SON_ONARIM' in ozellik], [3, true]); });
+test('anahtar geçersiz: günde bir uyarı', function (a) {
+  gh['get /actions/workflows?'] = { kod: 401 }; veri(0.2); kontrol(); saat += H; veri(0.2); kontrol();
+  esit(a, [posta.length, posta[0].split('|')[0]], [1, 'Quietvox anahtarı yenilenmeli']); });
+test('anahtarın bitmesine 10 gün: uyarı', function (a) {
+  gh['get /actions/workflows?'].ust = { 'GitHub-Authentication-Token-Expiration': '2027-01-04 10:00:00 UTC' }; veri(0.2); kontrol();
+  esit(a, [posta.length, posta[0].indexOf('10 gün') > 0], [1, true]); });
+test('anahtarın son günleri: eksi ya da sıfır gün yazılmaz', function (a) {
+  esit(a, ['2026-12-24 20:00:00 UTC', '2026-12-25 08:00:00 +0300', '2026-12-26 10:00:00 UTC'].map(function (bitis) {
+    sifirla(); gh['get /actions/workflows?'].ust = { 'GitHub-Authentication-Token-Expiration': bitis }; veri(0.2); kontrol();
+    return /süresi (.*) doluyor/.exec(posta[0])[1]; }), ['bugün ya da yarın', 'bugün ya da yarın', '1 gün sonra']); });
+
+test('GitHub bir an yanıt vermese de anahtar uyarısı günde bir kalır', function (a) {
+  [401, 503, 401].forEach(function (kod) { gh['get /actions/workflows?'] = { kod: kod }; veri(0.2); kontrol(); saat += H / 4; });
+  esit(a, posta.length, 1); });
+test('anahtar uyarısı gönderilemese de onarım yapılır', function (a) {
+  gh['get /actions/workflows?'].ust = { 'GitHub-Authentication-Token-Expiration': '2027-01-04 10:00:00 UTC' };
+  postaBozuk = true; ntfyKod = 429; veri(2); kontrol(); esit(a, gonderilen(BASLAT).length, 1); });
+var SINIR = { kod: 403, veri: { message: 'You have exceeded a secondary rate limit.' } };
+test('GitHub istek sınırı anahtar sorunu sanılmaz', function (a) {
+  gh['get /actions/workflows?'] = gh['post /actions/workflows/'] = SINIR; veri(0.2); kontrol();
+  esit(a, [posta.length, sor({ yontem: 'POST', yol: '/actions/workflows/action.yml/dispatches' }).kod], [0, 429]); });
+
+// --- Aracı
+var YOL = '/actions/workflows/action.yml/dispatches';
+test('yanlış şifre: 401, GitHub\'a istek yok, bekletilir', function (a) { esit(a, [sor({ sifre: 'x', yontem: 'POST', yol: YOL }).kod, istekler.length, uyku], [401, 0, 1500]); });
+test('şifre özelliğinin sonundaki boşluk ya da satır sonu bağlantıyı bozmaz', function (a) {
+  esit(a, [' ', '\n', '\u00a0', '\t'].map(function (son) { ozellik.UYGULAMA_SIFRESI = SIFRE + son; return sor({ yol: '/durum' }).kod; }), [200, 200, 200, 200]); });
+function yanlisDene(kac) { for (var i = 0; i < kac; i++) sor({ sifre: 'x', yol: '/durum' }); }
+test('her yanlış şifre günlüğe yazılır', function (a) {
+  esit(a, [gunlukSay('warn', function () { yanlisDene(5); }), gunlukSay('warn', function () { sor({ yol: '/durum' }); })], [5, 0]); });
+test('yanlış şifre haberi gidemezse yitmez: her denemede değil, sınırın katında yinelenir, bir kez gider', function (a) {
+  postaBozuk = true; ntfyKod = 429;
+  var hata = gunlukSay('error', function () { yanlisDene(599); });   // tek deneme: e-posta, ntfy ve sonuç satırı
+  postaBozuk = false; ntfyKod = 200; yanlisDene(1); var ayniSaatte = posta.length;
+  for (var i = 0; i < 20; i++) { saat += H; yanlisDene(400); }
+  esit(a, [hata, ayniSaatte, posta.length], [3, 1, 1]); });
+test('saatte 300 yanlış şifre: bir kez haber verilir, doğru şifre kilitlenmez', function (a) {
+  function dene(kac) { for (var i = 0; i < kac; i++) sor({ sifre: 'x', yol: '/durum' }); return posta.length; }
+  esit(a, [dene(2000), posta[0].split('|')[0], sor({ yol: '/durum' }).kod], [1, 'Quietvox aracısına yanlış şifre deneniyor', 200]); });
+test('şifresi eskimiş telefon (saatte ~100 deneme) yanlış alarm vermez', function (a) {
+  for (var i = 0; i < 500; i++) { sor({ sifre: 'x', yol: '/durum' }); saat += H / 100; }
+  esit(a, posta.length, 0); });
+test('şifre tanımsızsa boş şifre kabul edilmez', function (a) { delete ozellik.UYGULAMA_SIFRESI; esit(a, sor({ sifre: '', yol: '/durum' }).kod, 401); });
+test('doğru şifre: işlem main dalında başlar', function (a) {
+  var r = sor({ yontem: 'POST', yol: YOL, govde: { ref: 'baska', inputs: { action: 'delivered' } } });
+  esit(a, [r.kod, istekler], [204, ['post ' + YOL + ' {"ref":"main","inputs":{"action":"delivered"}}']]); });
+test('aynı istek numarası ikinci kez çalışmaz', function (a) {
+  var i = { yontem: 'POST', yol: YOL, istek: 'abcd-1234', govde: { inputs: {} } };
+  esit(a, [sor(i).kod, sor(i).kod, istekler.length], [204, 204, 1]); });
+test('başarısız istek aynı numarayla yeniden denenebilir', function (a) {
+  var i = { yontem: 'POST', yol: YOL, istek: 'abcd-1234', govde: { inputs: {} } };
+  gh['post /actions/workflows/'] = { kod: 422, veri: { message: 'x' } }; var ilk = sor(i).kod;
+  gh['post /actions/workflows/'] = { kod: 204 }; esit(a, [ilk, sor(i).kod], [422, 204]); });
+test('kilit alınamazsa işlem gönderilmez, aynı numarayla yeniden denenebilir', function (a) {
+  var i = { yontem: 'POST', yol: YOL, istek: 'abcd-1234', govde: { inputs: {} } };
+  kilitDolu = true; var ilk = [sor(i).kod, istekler.length]; kilitDolu = false;
+  esit(a, ilk.concat(sor(i).kod, istekler.length), [500, 0, 204, 1]); });
+test('senkronun içindeki işler okunabilir (şifre denemesinin sonucu)', function (a) {
+  gh['get /actions/runs/12/jobs'] = { veri: { jobs: [{ name: 'sync', conclusion: 'success' }] } };
+  esit(a, sor({ yol: '/actions/runs/12/jobs' }).veri.jobs[0].name, 'sync'); });
+test('izinsiz yollar reddedilir', function (a) {
+  esit(a, [['DELETE', YOL], ['PUT', '/actions/secrets/SMTP_PASS'], ['PUT', '/contents/index.html'], ['POST', '/actions/workflows/apk.yml/dispatches'],
+    ['GET', '/actions/workflows/action.yml/../../secrets'], ['POST', '/actions/runs/1/cancel']].map(function (y) { return sor({ yontem: y[0], yol: y[1] }).kod; })
+    .concat(istekler.length), [400, 400, 400, 400, 400, 400, 0]); });
+test('Quietvox şifresi güncellenebilir', function (a) { esit(a, sor({ yontem: 'PUT', yol: '/actions/secrets/QV_PASS', govde: { key_id: '1' } }).kod, 204); });
+test('aracının GitHub sorunu "şifre yanlış" görünmez', function (a) { gh['post /actions/workflows/'] = { kod: 401 }; esit(a, sor({ yontem: 'POST', yol: YOL }).kod, 502); });
+test('durum bilgisi', function (a) { veri(2); kontrol(); var d = sor({ yol: '/durum' }).veri; esit(a, [d.sonKontrol, d.onarim.metin], [saat, 'Duran senkron yeniden başlatıldı']); });
+test('bozuk istek çökertmez', function (a) { esit(a, JSON.parse(doPost({ postData: { contents: '<' } }).metin).kod, 500); });
+
+// --- Kurulum
+test('kur iki kez: tek zamanlayıcı', function (a) { veri(0); kur(); kur(); esit(a, [tetik, posta.length], [['kontrol'], 2]); });
+test('kur kısa şifreyi reddeder', function (a) { esit(a, ['123456', 'abcd        '].map(function (s) {
+  sifirla(); ozellik.UYGULAMA_SIFRESI = s; try { kur(); } catch (e) { return [e.message.indexOf('en az 12') > 0, tetik.length]; } return 'kabul etti'; }), [[true, 0], [true, 0]]); });
+test('kur bozuk anahtarı reddeder', function (a) { gh = { 'get ': { kod: 401 } }; var m = ''; try { kur(); } catch (e) { m = e.message; } esit(a, [m.indexOf('GITHUB_TOKEN') === 0, tetik.length], [true, 0]); });
+test('kur yalnız okuma izinli anahtarı reddeder', function (a) {
+  esit(a, [['post /actions/workflows/', 'Actions'], ['post /actions/workflows/', 'doğru depo'], ['get /actions/secrets/public-key', 'Secrets']].map(function (i) {
+    sifirla(); veri(0); gh[i[0]] = { kod: 403 };
+    try { kur(); } catch (e) { return [e.message.indexOf(i[1]) > 0, tetik.length]; } return 'kabul etti'; }), [[true, 0], [true, 0], [true, 0]]); });
+test('kur geçici GitHub hatasını anahtara yüklemez', function (a) {
+  var gecici = ['get /actions/workflows/sync.yml', 'post /actions/workflows/', 'get /actions/secrets/public-key'];
+  esit(a, gecici.map(function (yol, i) {
+    sifirla(); veri(0); gh[yol] = i === 1 ? SINIR : { kod: 503 };
+    try { kur(); } catch (e) { return [/Birkaç dakika sonra/.test(e.message), /GITHUB_TOKEN|izni/.test(e.message), tetik.length]; } return 'kabul etti'; }),
+    [[true, false, 0], [true, false, 0], [true, false, 0]]); });
+test('kur kapalı senkronu açıp başlatır', function (a) {
+  veri(30); gh['get /actions/workflows?'].veri.workflows = [{ id: 5, name: 'Senkron', state: 'disabled_inactivity' }];
+  gh['post /actions/workflows/'] = function () { return gonderilen('put').length ? { kod: 204 } : { kod: 422, veri: { message: 'disabled workflow' } }; };
+  kur(); esit(a, [tetik, gonderilen('put'), 'SON_ONARIM' in ozellik], [['kontrol'], ['put /actions/workflows/5/enable'], true]); });
+test('kur eksik Google izniyle ilerlemez', function (a) {
+  izinEksik = true; veri(0); var m = ''; try { kur(); } catch (e) { m = e.message; }
+  esit(a, [m.indexOf('Authorization') === 0, istekler.length, tetik.length], [true, 0, 0]); });
+
+satir.push(kaldi ? kaldi + ' TEST KALDI' : 'HEPSİ GEÇTİ (' + satir.length + ')');
+document.getElementById('out').textContent = satir.join('\n');
+</script>

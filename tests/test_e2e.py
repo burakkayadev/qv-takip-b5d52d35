@@ -4,18 +4,22 @@ Kökteki gerçek data.json'a ASLA yazılmaz; çıktı QV_OUTPUT ile geçici dizi
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
 import subprocess
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 pytest.importorskip("playwright")
 
+import mock_portal  # noqa: E402
+import scraper  # noqa: E402
 from mock_site import server as mock  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -101,15 +105,18 @@ def seed_previous(tmp_path: Path, **changes) -> dict:
 
 
 def test_full_sync_produces_schema_compliant_data(site, tmp_path):
+    launched = scraper.utc_stamp(datetime.now(timezone.utc))
     result = run_scraper(site, tmp_path, NTFY_TOPIC=TOPIC, SEND_REMINDER="1", QV_DEBUG="1")
     assert result.returncode == 0, result.stdout + result.stderr
     document = read_output(tmp_path)
 
     assert list(document) == ["schema_version", "demo", "status", "status_message", "generated_at",
-                              "timezone", "window_days", "deliveries", "returns"]
+                              "timezone", "window_days", "deliveries", "returns", "read_started_at"]
     assert (document["demo"], document["status"], document["status_message"]) == (False, "ok", "")
     assert (document["timezone"], document["window_days"]) == ("Europe/Istanbul", 10)
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", document["generated_at"])
+    # Uygulama, bir işlemden önce mi sonra mı okunduğunu buradan anlar: takvimler okunmadan önceki an
+    assert launched <= document["read_started_at"] < document["generated_at"]
 
     # Pencere + tekilleştirme + sıralama (tarih, saat, id)
     deliveries = [(o["id"], o["date"], o["time"], o["cruise"], o["source_calendar"]) for o in document["deliveries"]]
@@ -181,7 +188,66 @@ def test_broken_calendar_yields_partial_status_and_keeps_old_records(site, tmp_p
     assert "ESKI-NORMAL" not in ids and "QV-700201" not in ids
     assert {"QV-700101", "QV-700102", "QV-700103"} <= set(ids)
     assert [o["id"] for o in document["returns"]] == ["QV-700090", "QV-700301", "QV-700101"]
-    assert document["generated_at"] != "2026-11-20T08:00:00Z"
+    assert document["generated_at"] == "2026-11-20T08:00:00Z"  # eski kayıt "şimdi çekildi" diye damgalanmaz
+
+
+@pytest.fixture
+def silent_portal(monkeypatch):
+    """Takvim sayfaları hiç yanıt vermeyen, veri adresleri çalışan portal (canlı sitedeki yol: tıklama kapalı)."""
+    portal = mock_portal.MockPortal({"2000900001": {"status": 5, "days": [iso(1)], "counts": ["", "", ""]}})
+    portal.hang = True
+    monkeypatch.setattr(scraper, "PAGE_READ_SECONDS", 0.5)
+    monkeypatch.setattr(scraper, "GOTO_ATTEMPTS", 1)
+    yield portal
+    portal.hang = False
+    portal.stop()
+
+
+def test_page_that_never_answers_does_not_hold_up_the_sync(silent_portal, tmp_path):
+    settings = scraper.load_settings({
+        "QV_BASE_URL": silent_portal.url, "QV_USER": mock_portal.USER, "QV_PASS": mock_portal.PASSWORD,
+        "QV_OUTPUT": str(tmp_path / "data.json"), "QV_COOKIES": str(tmp_path / "cookies.json"),
+        "QV_TODAY": TODAY.isoformat(), "QV_CLICK_FALLBACK": "0", "QV_NAV_TIMEOUT_MS": "1000"})
+    code = asyncio.run(asyncio.wait_for(scraper.run(settings), 40))
+    assert code == scraper.EXIT_OK
+    assert [order["id"] for order in read_output(tmp_path)["deliveries"]] == ["2000900001"]
+
+
+async def never(*_args):
+    await asyncio.sleep(60)
+
+
+async def none_found():
+    return 0
+
+
+def page_of(*counts):
+    """Çerçeveleri şifre alanı sayısını verilen işlevlerle yanıtlayan sayfa; ilki sayfanın kendisi."""
+    return SimpleNamespace(frames=[SimpleNamespace(locator=lambda _selector, count=count: SimpleNamespace(count=count))
+                                   for count in counts])
+
+
+def test_silent_login_page_is_an_error_not_a_successful_login(settings, monkeypatch):
+    """Şifre alanının sayısı okunamıyorsa "form yok, giriş yapılmış" denmez."""
+    monkeypatch.setattr(scraper, "PAGE_READ_SECONDS", 0.1)
+    with pytest.raises(RuntimeError, match="yanıt vermiyor"):
+        asyncio.run(asyncio.wait_for(scraper.login_form_visible(page_of(never, none_found), settings), 5))
+
+
+def test_silent_frame_inside_the_page_does_not_block_the_login(settings, monkeypatch):
+    """Portala sonradan eklenen harita ya da destek penceresi yanıt vermese de giriş ve işlem sürer."""
+    monkeypatch.setattr(scraper, "PAGE_READ_SECONDS", 0.1)
+    assert asyncio.run(asyncio.wait_for(scraper.login_form_visible(page_of(none_found, never), settings), 5)) is False
+
+
+def test_answer_whose_body_never_ends_does_not_hold_up_the_calendar(monkeypatch):
+    monkeypatch.setattr(scraper, "PAGE_READ_SECONDS", 0.1)
+
+    async def listen():
+        feed = scraper.FeedCollector()
+        feed.on_response(SimpleNamespace(headers={"content-type": "application/json"}, json=never))
+        await asyncio.wait_for(feed.drain(), 5)
+    asyncio.run(listen())
 
 
 def test_login_failure_keeps_orders_notifies_once_and_exits_nonzero(site, tmp_path):
@@ -193,14 +259,16 @@ def test_login_failure_keeps_orders_notifies_once_and_exits_nonzero(site, tmp_pa
     assert document["status"] == "login_failed" and document["status_message"]
     assert document["deliveries"] == previous["deliveries"] and document["returns"] == previous["returns"]
     assert document["generated_at"] == previous["generated_at"]
-    assert [n["body"] for n in site.notifications] == ["⚠️ Quietvox oturumu açılamadı, şifreyi kontrol edin"]
+    alert, reminder = [n["body"] for n in site.notifications]
+    assert alert == "⚠️ Quietvox oturumu açılamadı, şifreyi kontrol edin"
+    assert "Yarın" in reminder and "\nListenin son güncellemesi: " in reminder  # hatırlatma eldeki eski listeden gider
     assert site.login_posts == 3  # en fazla 3 form turu
     assert not (tmp_path / "cookies.json").exists()
     assert mock.FORM_PASS not in result.stdout + result.stderr
 
     again = run_scraper(site, tmp_path, NTFY_TOPIC=TOPIC)
     assert again.returncode != 0
-    assert len(site.notifications) == 1  # zaten login_failed: bildirim tekrarlanmaz
+    assert len(site.notifications) == 2  # zaten login_failed: bildirim tekrarlanmaz
 
 
 def test_backup_password_logs_in_when_main_password_is_wrong(site, tmp_path):

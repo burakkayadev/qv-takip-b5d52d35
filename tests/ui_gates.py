@@ -6,7 +6,7 @@ Kapı 4 — veri ve rozet doğruluğu (1280x800 masaüstü + 390x844 iPhone, PIN
   * Yeşil "Sistemde Onaylandı (Doğrulandı)" rozeti YALNIZCA taze veride ve kartın portal durumu
     hedefe ulaştıysa görünür; eski veride hiç görünmez.
   * Yan menü sayaçları (Önceden Alınanlar ve Geciken dahil) data.json'dan hesaplanan değerlere
-    eşittir ve sekme/filtre değişince değişmez.
+    eşittir ve sekme/filtre değişince değişmez; her liste sayacı kadar kart gösterir.
 Kapı 5 — sıfır gerileme: 0 konsol/JS/ağ hatası, dinamik otel/acente filtreleri, Otele Göre
   Grupla, 30 günlük radar, tek sayfa Küçük/Büyük PDF, mobilde taşma yok, sw.js / version.json /
   index.html sürüm tutarlılığı, satır içi JS sözdizimi.
@@ -116,10 +116,23 @@ def expected_counts(document: dict[str, Any], today: str) -> dict[str, int]:
     }
 
 
+NO_PLACE = re.compile(r"(^|·)\s*N/A\s*$", re.I)  # teslim yeri seçilmemiş: portal "Acente · N/A" yazar
+
+
+def hotel_name(order: dict[str, Any]) -> str:
+    """index.html'deki hotelOf ile aynı kural: otel yeri belli değilse başlıktan ("Acente · Otel") okunur."""
+    place, title = _s(order.get("location_name")), _s(order.get("title"))
+    if place and not NO_PLACE.search(place):
+        return place
+    if NO_PLACE.search(title):
+        title = ""
+    return title.partition(" · ")[2] or title or "Otel belli değil"
+
+
 def expected_filters(document: dict[str, Any]) -> tuple[int, int]:
     """Otel ve tur/acente filtrelerinde olması gereken (tekrarsız) seçenek sayıları."""
     orders = _orders(document, "deliveries") + _orders(document, "returns")
-    hotels = {_s(o.get("location_name")) or _s(o.get("title")) for o in orders} - {""}
+    hotels = {hotel_name(o) for o in orders}
     agencies = set()
     for order in orders:
         waybill = order.get("waybill") if isinstance(order.get("waybill"), dict) else {}
@@ -258,12 +271,20 @@ async def counter_problems(page: Any, expected: dict[str, int]) -> list[str]:
     return problems
 
 
+async def show_any_card(page: Any) -> bool:
+    """Siparişi olan ilk listeyi açar: verilecek kalmadığı gün iade ya da Önceden Alınanlar kartı kullanılır."""
+    for tab in ("deliveries", "returns", "archive"):
+        await show(page, tab, "all")
+        if await page.locator("#list .card").count():
+            return True
+    return False
+
+
 async def print_pages(page: Any, mode: str) -> tuple[int, int, int]:
-    """İlk kartın tekli yazdırması: (print çağrısı artışı, sayfa öğesi, PDF sayfa sayısı)."""
+    """Açık listedeki ilk kartın tekli yazdırması: (print çağrısı artışı, sayfa öğesi, PDF sayfa sayısı)."""
     # Uygulama çift dokunuşta iki kez basmamak için 1,2 sn içindeki ikinci yazdırmayı yok sayar
     # (triggerWindowPrint kilidi); ardışık iki yazdırma testi gerçek kullanıcı gibi bekler.
     await page.wait_for_timeout(PRINT_LOCK_MS)
-    await show(page, "deliveries", "all")
     card = page.locator("#list .card").first
     await card.locator("details.more").evaluate("(el) => { el.open = true; }")
     before = await page.evaluate("() => window.__hcPrintCount")
@@ -307,7 +328,9 @@ async def regression_problems(page: Any, document: dict[str, Any], label: str, m
     note = f"otel {hotels}, tur/acente {agencies}"
     if mobile and state["overflow"]:
         problems.append("mobilde yatay taşma")
-    if not mobile:
+    if not mobile and not await show_any_card(page):
+        note += ", sipariş olmadığı için yazdırma denenmedi"  # liste boş olmamalıysa Kapı 4 kırmızıdır
+    elif not mobile:
         for mode, name in PRINT_MODES:
             calls, sheets, pages = await print_pages(page, mode)
             if (calls, sheets, pages) != (1, 1, 1):
@@ -326,16 +349,14 @@ async def data_problems(page: Any, document: dict[str, Any], label: str) -> list
     if not updated.startswith(expected_head):
         shown_age = "?" if age is None else round(age)
         problems.append(f"üst bilgi '{updated}' (veri yaşı {shown_age} dk, beklenen '{expected_head}')")
-    cards_checked = 0
-    for view in ("archive", "returns", "deliveries"):
-        await show(page, view, "all")
+    expected = expected_counts(document, datetime.now(TZ).date().isoformat())
+    for view in ("overdue", "archive", "returns", "deliveries"):
+        await show(page, view, "overdue" if view == "overdue" else "all")
         cards = await page.evaluate(JS_CARDS)
-        cards_checked += len(cards)
+        if len(cards) != expected[view]:  # sayaç doğruyken liste boş ya da eksik çizilmiş olabilir
+            problems.append(f"[{view}] listede {len(cards)} sipariş kartı var, beklenen {expected[view]}")
         problems += badge_problems(cards, stale, view)
-    today = datetime.now(TZ).date().isoformat()
-    problems += await counter_problems(page, expected_counts(document, today))
-    if cards_checked == 0:
-        problems.append("hiç sipariş kartı bulunamadı")
+    problems += await counter_problems(page, expected)
     return [f"[{label}] {p}" for p in problems]
 
 

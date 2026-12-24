@@ -1,7 +1,7 @@
 name: Quietvox Bildirim
-run-name: "Form basıldı · e-posta bildirimi"
+run-name: "Büyük kâğıt basıldı · e-posta bildirimi"
 
-# Uygulamada "Form" içeren bir baskı başlatılınca tetiklenir ve bilgilendirme e-postası gönderir.
+# Uygulamada "Büyük" içeren bir baskı başlatılınca tetiklenir ve bilgilendirme e-postası gönderir.
 # Gerekli Secret'lar: MAIL_TO (alıcılar, virgülle), SMTP_USER, SMTP_PASS (Gmail uygulama şifresi).
 # İsteğe bağlı: SMTP_HOST, SMTP_PORT (varsayılan smtp.gmail.com:465).
 on:
@@ -11,7 +11,7 @@ on:
         description: 'QVID:YYYY-AA-GG listesi (virgülle)'
         required: true
       printed_at:
-        description: 'Form basılma zamanı (ISO 8601)'
+        description: 'Basılma zamanı (ISO 8601)'
         required: false
 
 permissions:
@@ -26,9 +26,18 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Python 3.12 kur
+        id: py
+        continue-on-error: true
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      # GitHub'ın yeni bilgisayarlarında 3.12 yayımlanmazsa sistem durmasın
+      - name: 3.12 kurulamadıysa en yeni Python'u kur
+        if: steps.py.outcome == 'failure'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
 
       # Girdiler komut satırına gömülmez, ortam değişkeni olarak verilir (enjeksiyona karşı)
       - name: E-posta gönder

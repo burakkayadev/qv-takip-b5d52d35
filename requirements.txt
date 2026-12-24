@@ -1,7 +1,9 @@
-# Quietvox kazıyıcısının çalışma zamanı bağımlılıkları
-playwright>=1.49,<2
-beautifulsoup4>=4.12,<5
+# Quietvox kazıyıcısının çalışma zamanı bağımlılıkları.
+# Sürümler sabittir: testlerden geçmemiş yeni bir sürüm kendiliğinden devreye girmez.
+# Yükseltmek için sayıyı değiştirip pull request açın (tests.yml dener).
+playwright==1.66.1
+beautifulsoup4==4.15.0
 # Quietvox belgelerini tarayıcıyla aynı biçimde ayrıştırmak için
-html5lib>=1.1,<2
-# zoneinfo için saat dilimi verisi (Windows'ta şart, Linux'ta zararsız)
+html5lib==1.1
+# Saat dilimi verisi bilerek sabit değil: ülkeler saat kurallarını değiştirebilir
 tzdata>=2024.1
