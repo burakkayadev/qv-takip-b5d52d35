@@ -13,7 +13,7 @@
 'use strict';
 
 // Her yayında .github/workflows/version.yml yazar: değişince telefon yeni sayfayı kurar, eski kabuğu siler.
-const VERSION = 'b19';
+const VERSION = 'b20';
 const SHELL_CACHE = 'qv-shell-' + VERSION;
 const DATA_CACHE = 'qv-data-1';   // sürümden bağımsız: güncelleme çevrimdışı veriyi, yazı tipini ve QR'ı silmesin
 const CDN_CACHE = 'qv-cdn-1';
