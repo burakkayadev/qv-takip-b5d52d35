@@ -1,5 +1,11 @@
 """notify_mail.py için testler (kurgusal veri; e-posta gönderilmez)."""
+import re
+import traceback
 from datetime import datetime, timezone
+from email.message import EmailMessage
+from pathlib import Path
+
+import pytest
 
 import notify_mail
 
@@ -16,8 +22,38 @@ PRINTED = datetime(2026, 11, 15, 9, 30, tzinfo=timezone.utc)
 
 
 def test_parse_orders_validates_and_dedupes():
-    text = "2000000001:2026-11-16, kötü, 2000000001:2026-11-17,123:2026-11-16,2000000002:2026-13-01x"
+    text = "2000000001:2026-11-16, kötü, 2000000001:2026-11-16,123:2026-11-16,2000000002:2026-13-01x"
     assert notify_mail.parse_orders(text) == [("2000000001", "2026-11-16")]
+
+
+def test_each_day_of_a_split_delivery_is_its_own_row():
+    """Aynı numaranın iki günü birlikte basılınca e-posta tek sipariş yazıyor, ikinci gün kayboluyordu."""
+    days = ("2026-12-24", "2026-12-26")
+    data = {"deliveries": [{"id": no, "date": day, "location_name": "Demo Otel", "dr_form": {"qv_booking_id": "2000300030"}}
+                           for no, day in zip(("2000300030", "2000300030_2026-12-26"), days)],
+            "returns": [{"id": no, "date": day, "dr_form": {"qv_booking_id": "2000300030"}}
+                        for no, day in (("2000300030", "2026-12-25"), ("2000300030_2026-12-27", "2026-12-27"))]}
+    orders = notify_mail.parse_orders(",".join(f"2000300030:{day}" for day in days))
+    rows = notify_mail.build_rows(orders, data, PRINTED)
+
+    assert [(row[0], row[5], row[6]) for row in rows] == [("2000300030", "24.12.2026", "25.12.2026"),
+                                                          ("2000300030", "26.12.2026", "27.12.2026")]
+    assert notify_mail.build_text(rows).startswith("2 siparişin ")
+
+
+def test_return_of_an_earlier_day_is_not_shown_for_a_later_delivery():
+    """24.12 ve 26.12 teslimatlarından yalnızca ilkinin iadesi (25.12) listedeyken ikinci satır da 25.12 yazıyordu."""
+    def order(day, **extra):
+        return {"id": "2000300030", "date": day, "dr_form": {"qv_booking_id": "2000300030"}, **extra}
+    late = order("2026-12-26", waybill={"tour_end": "2026-12-28"})
+    data = {"deliveries": [order("2026-12-24"), late], "returns": [order("2026-12-25")]}
+    rows = notify_mail.build_rows([("2000300030", "2026-12-24"), ("2000300030", "2026-12-26")], data, PRINTED)
+    assert [row[6] for row in rows] == ["25.12.2026", "28.12.2026"]
+
+    # Kâğıt basıldıktan sonra teslimat ve iadesi birlikte öne alındı: satır yeni günleri yazar
+    moved = {"deliveries": [order("2026-12-20")], "returns": [order("2026-12-21")]}
+    row = notify_mail.build_rows([("2000300030", "2026-12-24")], moved, PRINTED)[0]
+    assert (row[5], row[6]) == ("20.12.2026", "21.12.2026")
 
 
 def test_rows_contain_hotel_agency_pax_equipment_dates_and_time():
@@ -30,18 +66,22 @@ def test_rows_contain_hotel_agency_pax_equipment_dates_and_time():
 
 def test_message_subject_and_bodies():
     rows = notify_mail.build_rows([("2000000001", "2026-11-16")], DATA, PRINTED)
-    message = notify_mail.build_message(rows, "burakcnkkaya@gmail.com", ["a@example.com", "b@example.com"])
+    message = notify_mail.build_message(rows, "gonderen@example.com", ["a@example.com", "b@example.com"])
 
-    assert message["Subject"] == "Quietvox Siparis Formu Basildi ve Teslim Edildi"
-    assert message["From"] == "Quietvox Takip Sistemi <burakcnkkaya@gmail.com>"
-    assert message["Reply-To"] == "burakcnkkaya@gmail.com"
+    assert message["Subject"] == "Quietvox Siparis Kagidi Basildi"
+    assert message["From"] == "Quietvox Takip Sistemi <gonderen@example.com>"
+    assert message["Reply-To"] == "gonderen@example.com"
     assert message["Message-ID"] and "@gmail.com>" in message["Message-ID"]
     assert message["Date"]
     assert message["Precedence"] is None
     assert message["To"] == "a@example.com, b@example.com"
     html = message.get_body(("html",)).get_content()
-    assert "<table" in html and "Demo Otel" in html and "Delivered" in html
-    assert "Demo Otel" in message.get_body(("plain",)).get_content()
+    plain = message.get_body(("plain",)).get_content()
+    assert "<table" in html and "Demo Otel" in html and "Demo Otel" in plain
+    # Zaten Teslim Edildi olan sipariş için hiçbir işlem başlamaz: e-posta yalnızca baskıyı bildirir
+    for body in (html, plain):
+        assert "1 siparişin büyük kâğıdı basıldı" in body
+        assert not re.search(r"Delivered|Teslim Edildi|işlem|form|belge|irsaliye", body, re.I)
 
 
 def test_html_escapes_values():
@@ -78,6 +118,25 @@ def test_main_sends_to_all_recipients(monkeypatch):
     assert sent["msg"]["To"] == "a@example.com, b@example.com"
 
 
+def test_refused_addresses_do_not_reach_the_public_log(monkeypatch):
+    """Bütün alıcılar reddedilince smtplib'in hatası adresleri yazar; iş akışı günlüğü herkese açık."""
+    class Refusing:
+        def __init__(self, *args, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def starttls(self, **kwargs): pass
+        def login(self, user, password): pass
+        def send_message(self, message):
+            raise notify_mail.smtplib.SMTPRecipientsRefused({"a@ornek.test": (550, b"yok"), "b@ornek.test": (550, b"yok")})
+
+    monkeypatch.setattr(notify_mail.smtplib, "SMTP_SSL", Refusing)
+    monkeypatch.setattr(notify_mail.smtplib, "SMTP", Refusing)
+    for port in (465, 587):
+        with pytest.raises(RuntimeError) as caught:
+            notify_mail.send(EmailMessage(), "sunucu", port, "u", "p")
+        shown = "".join(traceback.format_exception(caught.value))
+        assert "2 alıcı adresi kabul edilmedi" in shown and "@" not in shown
+
 def test_send_update_notification_subject_and_body(monkeypatch, tmp_path):
     vfile = tmp_path / "version.json"
     vfile.write_text('{"version": "4.0.0", "build": 77, "commit": "abc1234", "updated_at": "2026-11-15T18:30:00Z"}',
@@ -108,7 +167,7 @@ def test_send_update_notification_subject_and_body(monkeypatch, tmp_path):
 def test_send_health_report_ok_and_warn(monkeypatch):
     sent = []
     monkeypatch.setattr(notify_mail, "send", lambda msg, host, port, user, pw: sent.append(msg))
-    env = {"MAIL_TO": "a@example.com, b@hotmail.com", "SMTP_USER": "burakcnkkaya@gmail.com", "SMTP_PASS": "x"}
+    env = {"MAIL_TO": "a@example.com, b@hotmail.com", "SMTP_USER": "gonderen@example.com", "SMTP_PASS": "x"}
 
     report_ok = {
         "healthy": True,
@@ -119,11 +178,39 @@ def test_send_health_report_ok_and_warn(monkeypatch):
     }
     assert notify_mail.send_health_report(report_ok, env) is True
     assert sent[-1]["Subject"] == "Quietvox Sistem Raporu - Tum Sistemler Aktif"
-    assert sent[-1]["From"] == "Quietvox Takip Sistemi <burakcnkkaya@gmail.com>"
-    assert sent[-1]["Reply-To"] == "burakcnkkaya@gmail.com"
+    assert sent[-1]["From"] == "Quietvox Takip Sistemi <gonderen@example.com>"
+    assert sent[-1]["Reply-To"] == "gonderen@example.com"
 
     report_warn = dict(report_ok, healthy=False)
     assert notify_mail.send_health_report(report_warn, env) is True
     assert sent[-1]["Subject"] == "Quietvox Sistem Uyarisi - Kontrol Gerekiyor"
 
 
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def missing_on_screen(words):
+    """index.html'de (betikteki kaçışlı tırnaklar dahil) geçmeyen sözler."""
+    page = (ROOT / "index.html").read_text(encoding="utf-8").replace("\\'", "'")
+    return [word for word in words if word not in page]
+
+
+def test_words_quoted_in_the_mails_are_on_the_screen(monkeypatch):
+    """E-posta kullanıcıyı ekrandaki yazıya yönlendirir: çift tırnaklı her söz uygulamada aynen geçmeli."""
+    sent = []
+    monkeypatch.setattr(notify_mail, "send", lambda msg, *rest: sent.append(msg.get_body(("plain",)).get_content()))
+    env = {"MAIL_TO": "a@example.com", "SMTP_USER": "g@example.com", "SMTP_PASS": "x"}
+    assert notify_mail.send_login_alert(PRINTED, env, "https://ornek.test/")
+    assert notify_mail.send_action_failure_alert([("2000000001", "neden")], "Hazırlandı", env)
+
+    for mail in sent:
+        quoted = re.findall(r'"([^"]+)"', mail)
+        assert quoted and missing_on_screen(quoted) == []
+
+
+def test_names_in_the_readme_are_on_the_screen():
+    """README'nin kullanım bölümlerinde kalın yazılan her ad ekrandaki yazının aynısıdır."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for heading in ("### Kullanım", "### Quietvox'a yazma", "### Yazdırma"):
+        names = re.findall(r"\*\*(.+?):?\*\*", readme.split("\n" + heading, 1)[1].split("\n### ", 1)[0])
+        assert len(names) > 5 and missing_on_screen(names) == [], heading

@@ -65,6 +65,24 @@ def test_read_requests_supports_bulk_order_ids():
     ]
 
 
+@pytest.mark.parametrize("text, elapsed", [(None, 0), ("95", 95)])
+def test_main_time_spent_by_earlier_attempts_is_passed_on(monkeypatch, text, elapsed):
+    calls = []
+
+    async def run_many(settings, spec, orders, dry_run, spent):
+        calls.append((spec.status_name, orders[0][0], dry_run, spent))
+        return 0
+    monkeypatch.setattr(qv_action, "run_many", run_many)
+    for name, value in {"QV_USER": "test", "QV_PASS": "test", "QV_ACTION": "delivered", "QV_ORDER_ID": "2000000001",
+                        "QV_ORDER_DATE": "2026-11-14", "QV_ORDER_IDS": "", "DRY_RUN": "0"}.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("QV_ELAPSED_S", raising=False)
+    if text:
+        monkeypatch.setenv("QV_ELAPSED_S", text)
+    assert qv_action.main() == 0
+    assert calls == [("delivered", "2000000001", False, elapsed)]
+
+
 def test_js_form_problems_auto_clicks_no_sms_confirmation():
     assert "no,\\s*just\\s*save" in qv_action.JS_FORM_PROBLEMS
     assert "qvConfirmed" in qv_action.JS_FORM_PROBLEMS

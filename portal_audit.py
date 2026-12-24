@@ -47,7 +47,7 @@ FORM_CONCURRENCY = 4  # siteyi yormamak için aynı anda en fazla form isteği
 MAX_FORM_READS = 80  # tek çalıştırmada okunacak en fazla düzenleme formu
 SAMPLES_PER_CODE = 2  # durum eşlemesi doğrulamasında her kod için örnek sipariş
 RECENT_DAYS = 14  # raporda "son 14 gün" ayrımı
-DEFAULT_TARGETS = ("2000221582", "2000221583", "2000221686")
+DEFAULT_TARGETS = ("2000221582", "2000221583", "2000221686")  # yalnızca data.json penceresindeyken aranır (system_check)
 LIST_KEYS = ("deliveries", "returns")
 _REPEAT_SUFFIX = re.compile(r"_\d{4}-\d{2}-\d{2}$")  # scraper.separate_repeated_ids eki
 
@@ -275,7 +275,7 @@ async def run_audit(settings: scraper.Settings, document: dict[str, Any], target
         "split_statuses": {}, "mismatches": [], "form_reads_skipped": 0,
     }
     async with async_playwright() as playwright:
-        browser = await playwright.chromium.launch(headless=settings.headless)
+        browser = await scraper.launch_browser(playwright, settings)
         try:
             session = await scraper.login_with_fallback(browser, settings)
             if session is None:
@@ -376,7 +376,7 @@ def parse_ids(text: str) -> list[str] | str:
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Quietvox portalı salt okunur denetimi")
     parser.add_argument("--data", default="data.json", help="karşılaştırılacak data.json")
-    parser.add_argument("--ids", default=",".join(DEFAULT_TARGETS), help="ayrıntılı incelenecek QV ID'ler")
+    parser.add_argument("--ids", default="", help="ayrıntılı incelenecek QV ID'ler (boşsa yalnızca karşılaştırma)")
     parser.add_argument("--past-days", type=int, default=62)
     parser.add_argument("--future-days", type=int, default=10)
     parser.add_argument("--out", default="debug/portal_audit.json")

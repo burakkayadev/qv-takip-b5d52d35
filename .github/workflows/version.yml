@@ -11,7 +11,6 @@ on:
     paths:
       - 'index.html'
       - 'version.json'
-      - 'manifest.json'
       - 'manifest.webmanifest'
       - 'sw.js'
       - 'icons/**'

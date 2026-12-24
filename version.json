@@ -1,7 +1,7 @@
 {
-  "version": "4.0.1",
+  "version": "5.0.0",
   "build": 19,
   "commit": "3c162e6",
   "updated_at": "2026-12-06T05:24:03.434229+00:00",
-  "notes": "v4.0.1: Takvim ezilme ve barkod gibi boş çizgi hataları düzeltildi, Verilecek [📤 VER] ve Alınacak [📥 AL] rozetleri ile yön filtre butonları eklendi, otel ismi bulunamayan siparişlerin boş görünmesi engellendi."
+  "notes": "v5.0.0: Yeni görünüm, kart üstünde Hazırlandı / Teslim Alındı, işlem durumu ve sıraya alma, Sistem ve işlemler ekranı, sade kâğıtlar, kendini onaran senkron."
 }

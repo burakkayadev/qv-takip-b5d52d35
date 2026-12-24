@@ -24,12 +24,13 @@ import os
 import re
 import sys
 import tempfile
+import time
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any, Awaitable, Iterable, Mapping
 from zoneinfo import ZoneInfo
 
 from bs4 import BeautifulSoup
@@ -57,9 +58,10 @@ MAX_NAMES_IN_REMINDER = 4
 # uyarısı gösterir; ~25 dakikalık senkron döngüsüyle generated_at en fazla ~55 dakika yaşlanır.
 FRESHNESS_SECONDS = 30 * 60
 NTFY_TIMEOUT_SECONDS = 15
-GOTO_ATTEMPTS = 2
+GOTO_ATTEMPTS = 3
 SETTLE_TIMEOUT_MS = 5000
 CLICK_TIMEOUT_MS = 3000
+PAGE_READ_SECONDS = 10  # açılışı yarıda kalan sayfada evaluate, content ve count kendiliğinden dönmez
 
 EXIT_OK = 0
 EXIT_FAILURE = 1
@@ -83,6 +85,7 @@ REMINDERS_FIELD = "reminders_sent"
 REMINDER_AUTO = "auto"
 REMINDER_SLOTS = (("morning", 8), ("noon", 13), ("evening", 18))
 REMINDER_WINDOW_HOURS = 3
+REMINDER_STALE_SECONDS = 90 * 60  # liste bundan eskiyse hatırlatma ne zamandan kaldığını da yazar (uygulamadaki "Veri Eski" sınırı)
 
 # CSS seçici adayları. Her anahtar QV_SEL_<ANAHTAR> ortam değişkeniyle ezilebilir
 # (birden çok aday "||" ile ayrılır). Örn: QV_SEL_EVENT_PRIMARY=".my-event||a.booking"
@@ -180,14 +183,23 @@ WAYBILL_PATH = "/order/wayBill"
 DR_FORM_PATH = "/order/deliveryReturnFormView"
 DR_EQUIPMENT_TABLE_ID = "delivered-retruned"  # sitedeki yazım hatası aynen korunur
 DIRECT_CONCURRENCY = 4  # siteyi yormamak için aynı anda en fazla istek
+# Takvimler ve belgeler için ayrılan süre (normalde 15-30 sn yeter). Belgeler yanıt vermezse kalanlar istenmeden
+# geçilir: yoksa sync.yml'deki 12 dakikalık adım kesilir ve takvimden okunan durumlar da yazılamaz.
+DOCUMENT_BUDGET_SECONDS = 4 * 60
 DIRECT_SKIPPED_ROWS = {"bag id", "clients"}  # ekipman tablosunda kalem olmayan satırlar
 # Sipariş durum kodları: canlı sitede her kod için gerçek siparişlerin düzenleme formundaki
 # seçili durumla karşılaştırılarak doğrulandı (feed ve form aynı kodları kullanır).
 ORDER_STATUS_NAMES = {1: "reserved", 2: "delivered", 3: "lost", 4: "cancelled", 5: "confirmed",
                       6: "returned", 8: "duplicated"}
-# Belgeleri her çalıştırmada yeniden okunacak gün aralığı; dışındakiler önceki data.json'dan alınır
+# Dünden itibaren (gelecek dahil) her siparişin belgesi her senkronda yeniden okunur; daha eskiler
+# önceki data.json'dan alınır
 REFRESH_PAST_DAYS = 1
-REFRESH_FUTURE_DAYS = 10
+# Takvim, pencerede bilinen kayıtların bu oranından azını döndürürse yanıt eksik sayılır ve eski
+# kayıtlar korunur. Son sağlam okumanın üzerinden bu kadar saat geçtiyse küçülme gerçek kabul edilir
+# (boş liste hiçbir zaman).
+FEED_MIN_KNOWN = 10
+FEED_MIN_RATIO = 0.8
+FEED_ACCEPT_HOURS = 6
 MISSED_RETURN_DAYS = 7  # "almayı unuttun" uyarısı kaç gün geriye bakar
 DIRECT_LABELS: dict[str, tuple[str, str]] = {
     "cell phone": ("waybill", "tour_manager_phone"),
@@ -280,6 +292,7 @@ class Settings:
     reminder: str = ""  # "evening" (yarın özeti) | "morning" | "noon" (bugün + unutulan iadeler)
     app_url: str = ""  # bildirime dokununca açılacak uygulama adresi (ör. https://…github.io/repo/)
     password_backup: str = ""  # QV_PASS_BACKUP: ana şifre reddedilirse denenecek ikinci şifre
+    browser_channel: str = ""  # "chrome": bilgisayarda kurulu Google Chrome; boşsa Playwright Chromium
 
 
 def _env(env: Mapping[str, str], name: str, default: str = "") -> str:
@@ -354,6 +367,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         reminder=_env(env, "REMINDER").lower() or ("evening" if _env_flag(env, "SEND_REMINDER", False) else ""),
         app_url=_env(env, "APP_URL"),
         password_backup=env.get("QV_PASS_BACKUP") or "",
+        browser_channel=_env(env, "QV_BROWSER_CHANNEL"),
     )
 
 
@@ -868,7 +882,7 @@ def order_status_name(code: Any) -> str:
         return code.strip().casefold()
     try:
         return ORDER_STATUS_NAMES.get(int(code), str(code))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return ""
 
 
@@ -988,6 +1002,15 @@ def parse_dr_form_tables(html: str) -> dict[str, Any]:
     return details
 
 
+def dr_form_complete(html: str) -> bool:
+    """D&R formu dolu ve sonuna kadar geldi mi? (200 koduyla gelen hata, giriş ya da yarıda kesilmiş sayfa değil)
+
+    Son tablodaki "Return Station" etiketine bakılır; ekipman tablosu, ekipmanı girilmemiş siparişte de boştur.
+    """
+    labels = (norm_label(label.get_text()) for label in _browser_soup(html).find_all("th"))
+    return "return station" in labels and bool(parse_dr_form_tables(html)["dr_form"])
+
+
 def country_line_last(location: str) -> str:
     """Site adresi "Turkey (TR)" gibi ülke satırıyla başlatır; otel adı öne gelsin diye sona alınır."""
     lines = location.split("\n")
@@ -1029,8 +1052,11 @@ def separate_repeated_ids(orders: Iterable[dict[str, Any]]) -> list[dict[str, An
 def _feed_start(value: Any) -> str:
     """Feed 'start' değerini metne çevirir (epoch ms/sn sayıları dahil)."""
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        seconds = value / 1000 if value > 1e11 else value
-        return datetime.fromtimestamp(seconds, ZoneInfo(TIMEZONE_NAME)).strftime("%Y-%m-%dT%H:%M")
+        try:
+            seconds = value / 1000 if value > 1e11 else value
+            return datetime.fromtimestamp(seconds, ZoneInfo(TIMEZONE_NAME)).strftime("%Y-%m-%dT%H:%M")
+        except (OverflowError, OSError, ValueError):  # tek bozuk etkinlik bütün takvimi düşürmesin
+            return ""
     return str(value or "")
 
 
@@ -1277,6 +1303,8 @@ def assemble_document(previous: dict[str, Any] | None, results: Mapping[str, lis
         orders = results.get(spec.key)
         if orders is None:
             orders = _preserved_orders(previous, spec, settings)
+            if orders:  # eski kayıt taze gösterilemez: damga son sağlam okumada kalır
+                document["generated_at"] = previous.get("generated_at", "")
         document[LIST_KEY_BY_KIND[spec.kind]].extend(orders)
     for list_key in LIST_KEY_BY_KIND.values():
         document[list_key] = sort_orders(dedupe_orders(document[list_key]))
@@ -1364,11 +1392,11 @@ def should_write(previous: dict[str, Any] | None, document: dict[str, Any], now:
 
 def write_if_changed(settings: Settings, previous: dict[str, Any] | None,
                      document: dict[str, Any], now: datetime) -> bool:
-    """Gerekliyse generated_at'i güncelleyip yazar; yazıldıysa True."""
+    """Gerekliyse yazar; yazıldıysa True (generated_at assemble_document'ten gelir)."""
     if not should_write(previous, document, now):
         log.info("İçerik değişmedi ve dosya taze; %s'a dokunulmadı.", settings.output.name)
         return False
-    write_json_atomic(settings.output, {**document, "generated_at": utc_stamp(now)})
+    write_json_atomic(settings.output, document)
     log.info("%s yazıldı: %d teslimat, %d iade, durum=%s.", settings.output.name,
              len(document["deliveries"]), len(document["returns"]), document["status"])
     return True
@@ -1400,14 +1428,18 @@ def send_ntfy(settings: Settings, message: str, priority: str = "default", click
         if target.isascii():
             headers["Click"] = target
     request = urllib.request.Request(url, data=message.encode("utf-8"), headers=headers, method="POST")
-    try:
-        with urllib.request.urlopen(request, timeout=NTFY_TIMEOUT_SECONDS) as response:
-            response.read()
-    except Exception as exc:  # bildirim hatası asla ölümcül değildir
-        log.warning("ntfy bildirimi gönderilemedi (%s).", type(exc).__name__)
-        return False
-    log.info("ntfy bildirimi gönderildi.")
-    return True
+    for wait in (0, 2, 5):  # "Sipariş değişti" bir daha gönderilmez; tek anlık hatada kaybolmasın
+        time.sleep(wait)
+        try:
+            with urllib.request.urlopen(request, timeout=NTFY_TIMEOUT_SECONDS) as response:
+                response.read()
+            log.info("ntfy bildirimi gönderildi.")
+            return True
+        except Exception as exc:  # bildirim hatası asla ölümcül değildir
+            log.warning("ntfy bildirimi gönderilemedi (%s).", type(exc).__name__)
+            if isinstance(exc, TimeoutError):  # yanıt gelmedi ama mesaj ulaşmış olabilir: çift gitmesin
+                break
+    return False
 
 
 def _names_summary(orders: list[dict[str, Any]]) -> str:
@@ -1422,11 +1454,17 @@ def _names_summary(orders: list[dict[str, Any]]) -> str:
 
 
 def build_reminder_text(deliveries: list[dict[str, Any]], returns: list[dict[str, Any]], tomorrow: date) -> str:
-    """Yarının teslimat ve iadeleri için Türkçe özet metni."""
+    """Yarının teslimat ve iadeleri için Türkçe özet metni (iptaller sayılmaz).
+
+    Portalda "Delivered" teslimat için "çantası hazır" demektir, götürülmesi yine yarındır; bu yüzden
+    hazırlanmış teslimat da sayılır, yalnızca kaçının hazır olduğu eklenir.
+    """
     iso = tomorrow.isoformat()
-    due_deliveries = [order for order in deliveries if order.get("date") == iso]
-    due_returns = [order for order in returns if order.get("date") == iso]
-    delivery_part = f"{len(due_deliveries)} Teslimat{_names_summary(due_deliveries)}"
+    due_deliveries = [order for order in deliveries if order.get("date") == iso and _is_open(order, ())]
+    due_returns = [order for order in returns if order.get("date") == iso and _is_open(order, ("returned",))]
+    ready = sum(order.get("status") in ("delivered", "returned") for order in due_deliveries)
+    delivery_part = (f"{len(due_deliveries)} Teslimat{_names_summary(due_deliveries)}"
+                     + (f" [{ready} hazır]" if ready else ""))
     return_part = f"{len(due_returns)} İade Alımı{_names_summary(due_returns)}"
     if due_deliveries and due_returns:
         return f"📦 Yarın {delivery_part} ve 🔄 {return_part} var."
@@ -1457,11 +1495,14 @@ def build_today_text(deliveries: list[dict[str, Any]], returns: list[dict[str, A
     return "\n".join(parts)
 
 
-def build_missed_text(returns: list[dict[str, Any]], today: date) -> str:
-    """Günü geçtiği hâlde Quietvox'ta hâlâ 'Delivered' duran iadeler için uyarı metni (yalnızca portal durumu)."""
+def build_missed_text(returns: list[dict[str, Any]], today: date, read_on: date | None = None) -> str:
+    """Günü geçtiği hâlde Quietvox'ta hâlâ 'Delivered' duran iadeler için uyarı metni (yalnızca portal durumu).
+
+    `read_on`: listenin okunduğu gün. O gün daha günü geçmemiş iadenin sonradan alınıp alınmadığı bilinmez.
+    """
     oldest = (today - timedelta(days=MISSED_RETURN_DAYS)).isoformat()
     missed = [order for order in returns
-              if oldest <= order.get("date", "") < today.isoformat()
+              if oldest <= order.get("date", "") < min(today, read_on or today).isoformat()
               and order.get("status") == "delivered"]
     if not missed:
         return ""
@@ -1474,9 +1515,25 @@ def reminder_messages(kind: str, document: dict[str, Any], today: date) -> list[
     if kind == "evening":
         return [build_reminder_text(deliveries, returns, today + timedelta(days=1))]
     if kind in ("morning", "noon"):
+        read_at = list_read_at(document)
         return [text for text in (build_today_text(deliveries, returns, today),
-                                  build_missed_text(returns, today)) if text]
+                                  build_missed_text(returns, today, read_at and read_at.date())) if text]
     return []
+
+
+def list_read_at(document: dict[str, Any]) -> datetime | None:
+    """Listenin Quietvox'tan okunduğu an (İstanbul saatiyle); damgası okunamıyorsa None."""
+    now = datetime.now(timezone.utc)
+    age = _age_seconds(document, now)
+    return None if age is None else (now - timedelta(seconds=age)).astimezone(ZoneInfo(TIMEZONE_NAME))
+
+
+def stale_note(document: dict[str, Any]) -> str:
+    """Portal okunamadığı için eski kalan listeyle gönderilen hatırlatmanın sonuna eklenen satır; tazeyse boş."""
+    read_at = list_read_at(document)
+    if read_at is None or (datetime.now(timezone.utc) - read_at).total_seconds() < REMINDER_STALE_SECONDS:
+        return ""
+    return f"\nListenin son güncellemesi: {read_at:%d.%m %H:%M}"
 
 
 def maybe_send_reminder(settings: Settings, document: dict[str, Any]) -> bool:
@@ -1484,7 +1541,8 @@ def maybe_send_reminder(settings: Settings, document: dict[str, Any]) -> bool:
     if not (settings.ntfy_topic and settings.reminder):
         return False
     messages = reminder_messages(settings.reminder, document, settings.today)
-    return any([send_ntfy(settings, message, click=reminder_click(settings.reminder, message))
+    note = stale_note(document)
+    return any([send_ntfy(settings, message + note, click=reminder_click(settings.reminder, message))
                 for message in messages])
 
 
@@ -1518,12 +1576,23 @@ def send_due_reminders(settings: Settings, previous: dict[str, Any] | None,
     return {**document, REMINDERS_FIELD: {"date": settings.today.isoformat(), "kinds": kinds}}
 
 
+def remind_from_previous(settings: Settings, previous: dict[str, Any] | None) -> dict[str, Any]:
+    """Portala girilemediğinde sırası gelen hatırlatma eldeki listeden gider; yazılacak "gönderildi" işaretini döner."""
+    if not previous or previous.get("demo"):
+        return {}
+    try:
+        return {REMINDERS_FIELD: send_due_reminders(settings, previous, previous).get(REMINDERS_FIELD)}
+    except Exception as exc:  # bozuk liste: durum ve e-posta damgası yine yazılsın, uyarı her senkronda yinelenmesin
+        log.warning("Eldeki listeden hatırlatma hazırlanamadı (%s).", type(exc).__name__)
+        return {}
+
+
 def reminder_click(kind: str, message: str) -> str:
     """Hatırlatma bildirimine dokununca açılacak liste."""
     if message.startswith("⚠️"):
         return "?tab=returns&filter=overdue"
     if kind == "evening":
-        return "?filter=tomorrow"
+        return "?tab=returns&filter=tomorrow" if message.startswith("🔄") else "?filter=tomorrow"
     return "?tab=returns&filter=today" if message.startswith("🔄") else "?tab=deliveries&filter=today"
 
 
@@ -1615,7 +1684,9 @@ def annotate_changes(previous: dict[str, Any] | None, document: dict[str, Any],
         for order in document.get(key, []):
             old = before.get(str(order.get("id")))
             changes = _kept_changes(old, now)
-            watched = today.isoformat() <= max(order.get("date", ""), (old or {}).get("date", "")) <= last_day
+            # Eski ya da yeni günü yakındaysa izlenir: uzağa ertelenen ve yakına çekilen de bildirilir
+            watched = any(today.isoformat() <= day <= last_day
+                          for day in (order.get("date", ""), (old or {}).get("date", "")))
             if compare and old and watched and _readable(order) and _readable(old):
                 notes = describe_changes(old, order)
                 if notes:
@@ -1794,40 +1865,56 @@ async def goto(page: Any, url: str, settings: Settings) -> Any:
     for attempt in range(1, GOTO_ATTEMPTS + 1):
         try:
             response = await page.goto(url, wait_until="domcontentloaded", timeout=settings.nav_timeout)
+            if response is not None and response.status >= 500 and attempt < GOTO_ATTEMPTS:
+                raise RuntimeError(f"HTTP {response.status}")
             await settle(page)
             return response
         except Exception as exc:
             last_error = exc
             log.warning("Sayfa açılamadı (deneme %d/%d): %s", attempt, GOTO_ATTEMPTS, urllib.parse.urlsplit(url).path)
-            await asyncio.sleep(1)
+            if attempt < GOTO_ATTEMPTS:
+                await asyncio.sleep(attempt * 2)
     raise last_error  # type: ignore[misc]
 
 
-async def find_first_visible(page: Any, selectors: list[str], limit: int = 5) -> Any:
-    """Tüm çerçevelerde, aday seçicilerden görünür ilk öğeyi döner; yoksa None."""
-    for frame in page.frames:
-        for selector in selectors:
-            try:
-                locator = frame.locator(selector)
-                for index in range(min(await locator.count(), limit)):
-                    if await locator.nth(index).is_visible():
-                        return locator.nth(index)
-            except Exception:
-                continue
+async def read_page(reading: Awaitable[Any]) -> Any:
+    """Sayfa okumasını PAGE_READ_SECONDS ile sınırlar; yoksa yanıt vermeyen sayfa bütün senkronu tutar."""
+    try:
+        return await asyncio.wait_for(reading, PAGE_READ_SECONDS)
+    except TimeoutError:  # RuntimeError: qv_action.py, TimeoutError'ı "bütün süre doldu" sayar
+        raise RuntimeError("sayfa yanıt vermiyor") from None
+
+
+async def find_first_visible(page: Any, selectors: list[str]) -> Any:
+    """Tüm çerçevelerde, aday seçicilerden görünür ilk öğeyi döner; yoksa None.
+
+    Sayfanın kendisi okunamıyorsa hata verir; içindeki yanıtsız çerçeve (harita, destek penceresi) atlanır.
+    """
+    for index, frame in enumerate(page.frames):
+        try:
+            found = await find_in_scope(frame, selectors)
+        except RuntimeError:
+            if index == 0:  # ilk çerçeve sayfanın kendisidir
+                raise
+            continue
+        if found is not None:
+            return found
     return None
 
 
 async def find_in_scope(scope: Any, selectors: list[str]) -> Any:
-    """Verilen kapsam (locator) içinde görünür ilk öğeyi döner; yoksa None."""
-    for selector in selectors:
-        try:
-            locator = scope.locator(selector)
-            for index in range(min(await locator.count(), 5)):
-                if await locator.nth(index).is_visible():
-                    return locator.nth(index)
-        except Exception:
-            continue
-    return None
+    """Verilen kapsam (çerçeve ya da locator) içinde görünür ilk öğeyi döner; yoksa None."""
+    async def search() -> Any:
+        for selector in selectors:
+            try:
+                locator = scope.locator(selector)
+                for index in range(min(await locator.count(), 5)):
+                    if await locator.nth(index).is_visible():
+                        return locator.nth(index)
+            except Exception:
+                continue
+        return None
+    return await read_page(search())
 
 
 async def dump_debug(settings: Settings, page: Any, name: str, html: str | None = None) -> None:
@@ -1837,7 +1924,7 @@ async def dump_debug(settings: Settings, page: Any, name: str, html: str | None 
     try:
         settings.debug_dir.mkdir(parents=True, exist_ok=True)
         safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", name)
-        content = html if html is not None else await page.content()
+        content = html if html is not None else await read_page(page.content())
         (settings.debug_dir / f"{safe}.html").write_text(content, encoding="utf-8")
         await page.screenshot(path=str(settings.debug_dir / f"{safe}.png"), full_page=True)
     except Exception as exc:
@@ -1894,7 +1981,7 @@ async def submit_login_form(page: Any, settings: Settings) -> None:
     if password is None:
         return
     form = password.locator("xpath=ancestor::form[1]")
-    scope = form if await form.count() else password.locator("xpath=ancestor::body[1]")
+    scope = form if await read_page(form.count()) else password.locator("xpath=ancestor::body[1]")
     try:
         user = await find_in_scope(scope, settings.selectors["login_user"])
         if user is not None:
@@ -1965,7 +2052,7 @@ class FeedCollector:
 
     async def drain(self) -> None:
         if self._tasks:
-            await asyncio.gather(*list(self._tasks), return_exceptions=True)
+            await asyncio.wait(list(self._tasks), timeout=PAGE_READ_SECONDS)
 
 
 async def fetch_url_html(context: Any, url: str, settings: Settings) -> str:
@@ -1974,7 +2061,7 @@ async def fetch_url_html(context: Any, url: str, settings: Settings) -> str:
     try:
         await extra.goto(url, wait_until="domcontentloaded", timeout=settings.nav_timeout)
         await settle(extra)
-        return await extra.content()
+        return await read_page(extra.content())
     finally:
         await extra.close()
 
@@ -1982,11 +2069,11 @@ async def fetch_url_html(context: Any, url: str, settings: Settings) -> str:
 async def surface_html(surface: Any) -> str:
     """Modal öğesinin HTML'i + içindeki iframe'lerin içeriği."""
     html = await surface.evaluate("el => el.outerHTML")
-    for handle in await surface.locator("iframe").element_handles():
+    for handle in await read_page(surface.locator("iframe").element_handles()):
         frame = await handle.content_frame()
         if frame is not None:
             try:
-                html += "\n" + await frame.content()
+                html += "\n" + await read_page(frame.content())
             except Exception:
                 continue
     return html
@@ -2030,7 +2117,7 @@ async def close_modal(page: Any, settings: Settings) -> None:
             elif attempt <= 1:
                 await page.keyboard.press("Escape")
             else:
-                await page.evaluate(JS_FORCE_HIDE_MODALS, ", ".join(selectors))
+                await read_page(page.evaluate(JS_FORCE_HIDE_MODALS, ", ".join(selectors)))
         except Exception:
             log.debug("Modal kapatma denemesi %d başarısız.", attempt + 1)
         await page.wait_for_timeout(350)
@@ -2058,7 +2145,7 @@ class DetailReader:
         try:
             await extra.goto(url, wait_until="domcontentloaded", timeout=self.settings.nav_timeout)
             await settle(extra)
-            parts = [await extra.content()]
+            parts = [await read_page(extra.content())]
             parts += await self._sub_documents(extra, extra.locator("body"))
             return parts
         finally:
@@ -2066,9 +2153,9 @@ class DetailReader:
 
     async def _click_event(self, event: dict[str, Any], collect_config: dict[str, Any]) -> None:
         mark = {"text": event["text"], "date": event["date"], "occ": event["occ"]}
-        await self.page.evaluate(JS_COLLECT_EVENTS, {**collect_config, "mark": mark})
+        await read_page(self.page.evaluate(JS_COLLECT_EVENTS, {**collect_config, "mark": mark}))
         target = self.page.locator('[data-qv-target="1"]').first
-        if not await target.count():
+        if not await read_page(target.count()):
             raise DetailError("etkinlik öğesi yeniden bulunamadı")
         try:
             await target.click(timeout=CLICK_TIMEOUT_MS)
@@ -2099,10 +2186,11 @@ class DetailReader:
             if kind == "popup":
                 await surface.wait_for_load_state("domcontentloaded", timeout=self.settings.nav_timeout)
                 await settle(surface)
-                return [await surface.content()] + await self._sub_documents(surface, surface.locator("body"))
+                html = await read_page(surface.content())
+                return [html] + await self._sub_documents(surface, surface.locator("body"))
             if kind == "nav":
                 await settle(self.page)
-                html = await self.page.content()
+                html = await read_page(self.page.content())
                 await self.page.go_back(wait_until="domcontentloaded")
                 await settle(self.page)
                 return [html]
@@ -2154,7 +2242,7 @@ class DetailReader:
             parts = []
             for popup in popups:
                 await settle(popup)
-                parts.append(await popup.content())
+                parts.append(await read_page(popup.content()))
                 await popup.close()
             return parts
         return [await surface_html(scope)]
@@ -2227,9 +2315,9 @@ class CalendarScraper:
 
     async def _scan_view(self, view: int) -> dict[str, Any]:
         """Görünen dönemdeki etkinlikleri toplar ve pencere içindekilerin detayını okur."""
-        snapshot = await self.page.evaluate(JS_COLLECT_EVENTS, self.collect_config)
+        snapshot = await read_page(self.page.evaluate(JS_COLLECT_EVENTS, self.collect_config))
         await self.feed.drain()
-        feed = self.feed.events + await self.page.evaluate(JS_FULLCALENDAR_CLIENT_EVENTS)
+        feed = self.feed.events + await read_page(self.page.evaluate(JS_FULLCALENDAR_CLIENT_EVENTS))
         events = snapshot["events"]
         if view == 0 and not snapshot["hasRoot"] and not events and not feed:
             raise CalendarNotFound("takvim yapısı tanınamadı")
@@ -2287,7 +2375,7 @@ class CalendarScraper:
 
 async def collect_links(page: Any) -> list[dict[str, str]]:
     try:
-        return await page.evaluate(JS_COLLECT_LINKS)
+        return await read_page(page.evaluate(JS_COLLECT_LINKS))
     except Exception:
         return []
 
@@ -2306,26 +2394,55 @@ async def discover_calendar_urls(page: Any, settings: Settings) -> dict[str, str
 
 
 async def _get_text(context: Any, url: str, settings: Settings) -> str:
-    """Oturum çerezleriyle (tarayıcı bağlamı üzerinden) GET isteği atar."""
-    response = await context.request.get(
-        url, timeout=settings.nav_timeout, headers={"X-Requested-With": "XMLHttpRequest"})
-    if not response.ok:
-        raise DetailError(f"HTTP {response.status}")
-    return await response.text()
+    """Oturum çerezleriyle (tarayıcı bağlamı üzerinden) GET isteği atar.
+
+    Çabuk gelen geçici hatada (5xx, 429, kopan bağlantı) yeniden dener. Geç gelen hata ve zaman aşımı
+    yinelenmez: yavaşlayan portalda her belgeyi üç kez beklemek işi süre sınırının dışına taşır.
+    """
+    for wait in (0, 2, 4):
+        await asyncio.sleep(wait)
+        started = time.monotonic()
+        try:
+            response = await context.request.get(
+                url, timeout=settings.nav_timeout, headers={"X-Requested-With": "XMLHttpRequest"})
+            if response.ok:
+                return await response.text()
+            error: Exception = DetailError(f"HTTP {response.status}")
+            temporary = response.status >= 500 or response.status == 429
+        except Exception as exc:
+            error, temporary = exc, True
+        if not temporary or time.monotonic() - started > 5:
+            break
+    raise error
 
 
-async def _direct_order(context: Any, settings: Settings, spec: CalendarSpec,
-                        item: dict[str, str], gate: asyncio.Semaphore) -> tuple[dict[str, Any] | None, bool]:
-    """Tek siparişin D&R ve WayBill belgelerini çekip kayda çevirir; (kayıt, detay okundu mu)."""
+async def _direct_order(context: Any, settings: Settings, spec: CalendarSpec, item: dict[str, str],
+                        gate: asyncio.Semaphore, documents: dict[str, tuple[str, str]], deadline: float,
+                        ) -> tuple[dict[str, Any] | None, bool]:
+    """Tek siparişin D&R ve WayBill belgelerini çekip kayda çevirir; (kayıt, detay okundu mu).
+
+    `documents`: bu senkronda indirilen belgelerin HTML'i. Sipariş hem teslimat hem iade takviminde yer
+    alır; belgesi bir kez indirilir. Eksik gelen belge saklanmaz, öteki takvimde yeniden istenir.
+    `deadline` (time.monotonic) geçtiyse yeni belge istenmez, sipariş okunamadı sayılır.
+    """
     query = "?" + urllib.parse.urlencode({"id": item["id"]})
     details = None
     async with gate:
         try:
-            dr_html = await _get_text(context, settings.base_url + DR_FORM_PATH + query, settings)
-            waybill_html = await _get_text(context, settings.base_url + WAYBILL_PATH + query, settings)
-            details = parse_direct_documents(dr_html, waybill_html)
+            pair = documents.get(item["id"])
+            if pair is None:
+                if time.monotonic() > deadline:
+                    raise DetailError("belgeler için ayrılan süre doldu")
+                dr_html = await _get_text(context, settings.base_url + DR_FORM_PATH + query, settings)
+                if not dr_form_complete(dr_html):
+                    raise DetailError("D&R formu boş ya da yarım")
+                pair = dr_html, await _get_text(context, settings.base_url + WAYBILL_PATH + query, settings)
+            details = parse_direct_documents(*pair)
+            if "<table" in pair[1]:
+                documents[item["id"]] = pair
         except Exception as exc:
-            log.warning("%s: bir siparişin belgeleri alınamadı (%s).", spec.name, type(exc).__name__)
+            log.warning("%s: bir siparişin belgeleri alınamadı (%s).", spec.name,
+                        exc if isinstance(exc, DetailError) else type(exc).__name__)
     readable = has_direct_content(details)
     order = build_order(spec, item["date"], item["time"], item["title"], details if readable else None)
     if order and not readable:
@@ -2336,18 +2453,16 @@ async def _direct_order(context: Any, settings: Settings, spec: CalendarSpec,
 
 
 def reusable_order(item: dict[str, str], cached: dict[str, Any] | None, today: date) -> dict[str, Any] | None:
-    """Yakın tarihli olmayan ve daha önce okunmuş siparişi önbellekten döner (durum feed'den güncellenir)."""
+    """Dünden eski ve daha önce okunmuş siparişi önbellekten döner (durum feed'den güncellenir)."""
     if not cached or cached.get("date") != item["date"] or not _richness(cached):
         return None
-    day = date.fromisoformat(item["date"])
-    if today - timedelta(days=REFRESH_PAST_DAYS) <= day <= today + timedelta(days=REFRESH_FUTURE_DAYS):
+    if date.fromisoformat(item["date"]) >= today - timedelta(days=REFRESH_PAST_DAYS):
         return None
     return {**cached, "status": resolve_order_status(item.get("status", "")), "title": item["title"]}
 
 
-def previous_orders_by_id(settings: Settings, spec: CalendarSpec) -> dict[str, dict[str, Any]]:
+def previous_orders_by_id(previous: dict[str, Any] | None, spec: CalendarSpec) -> dict[str, dict[str, Any]]:
     """Önceki data.json'daki aynı takvimin kayıtları (belge önbelleği olarak kullanılır)."""
-    previous = load_previous(settings.output)
     if not previous or previous.get("demo"):
         return {}
     orders = previous.get(LIST_KEY_BY_KIND[spec.kind], []) or []
@@ -2355,10 +2470,21 @@ def previous_orders_by_id(settings: Settings, spec: CalendarSpec) -> dict[str, d
             if isinstance(order, dict) and order.get("source_calendar") == spec.name}
 
 
-async def scrape_calendar_direct(page: Any, settings: Settings, spec: CalendarSpec,
-                                 url: str) -> tuple[list[dict[str, Any]], int] | None:
-    """Takvimi tıklamadan, feed + belge uçlarıyla okur; feed tanınmazsa None döner."""
-    feed_url = feed_url_for(url, spec.kind, settings.today, settings.window_days, settings.past_days)
+def feed_is_truncated(previous: dict[str, Any] | None, known: Iterable[dict[str, Any]], count: int,
+                      settings: Settings) -> bool:
+    """Takvim, pencerede bilinen kayıtların çok azını mı döndürdü? (siparişler toplu silinmez)"""
+    expected = sum(in_window(order.get("date", ""), settings.today, settings.window_days, settings.past_days)
+                   for order in known)
+    if expected < FEED_MIN_KNOWN or count >= expected * FEED_MIN_RATIO:
+        return False
+    age = _age_seconds(previous or {}, datetime.now(timezone.utc))
+    return count == 0 or (age is not None and age < FEED_ACCEPT_HOURS * 3600)
+
+
+async def scrape_calendar_direct(page: Any, settings: Settings, spec: CalendarSpec, feed_url: str,
+                                 documents: dict[str, tuple[str, str]], deadline: float,
+                                 ) -> tuple[list[dict[str, Any]], int] | None:
+    """Takvimi tıklamadan, feed + belge uçlarıyla okur; feed tanınmazsa ya da eksikse None döner."""
     try:
         payload = json.loads(await _get_text(page.context, feed_url, settings))
     except Exception as exc:
@@ -2367,15 +2493,26 @@ async def scrape_calendar_direct(page: Any, settings: Settings, spec: CalendarSp
     items = parse_feed_items(payload, settings.today, settings.window_days, settings.past_days)
     if items is None:
         return None
-    unique = list({(item["id"], item["date"]): item for item in items}.values())
-    cache = previous_orders_by_id(settings, spec)
+    unique = sorted({(item["id"], item["date"]): item for item in items}.values(),
+                    key=lambda item: item["date"])  # belge süresi dolarsa yakın günler okunmuş olsun
+    previous = load_previous(settings.output)
+    cache = previous_orders_by_id(previous, spec)
+    if feed_is_truncated(previous, cache.values(), len(unique), settings):
+        log.error("%s: takvim yalnızca %d kayıt döndürdü (bilinen %d); eski kayıtlar korunuyor.",
+                  spec.name, len(unique), len(cache))
+        return None
     gate = asyncio.Semaphore(DIRECT_CONCURRENCY)
 
     async def resolve(item: dict[str, str]) -> tuple[dict[str, Any] | None, bool]:
-        reused = reusable_order(item, cache.get(item["id"]), settings.today)
+        cached = cache.get(item["id"])
+        reused = reusable_order(item, cached, settings.today)
         if reused is not None:
             return reused, True
-        return await _direct_order(page.context, settings, spec, item, gate)
+        order, readable = await _direct_order(page.context, settings, spec, item, gate, documents, deadline)
+        if order and not readable and cached and _readable(cached):
+            # Belge bu senkronda okunamadı: bilinen bilgi silinmez; durum, gün ve başlık yine takvimden
+            order = {**cached, **{key: order[key] for key in ("date", "time", "title", "status")}}
+        return order, readable
 
     results = await asyncio.gather(*(resolve(item) for item in unique))
     orders = [order for order, _readable in results if order]
@@ -2383,11 +2520,21 @@ async def scrape_calendar_direct(page: Any, settings: Settings, spec: CalendarSp
     return separate_repeated_ids(orders), errors
 
 
-async def scrape_calendar(page: Any, settings: Settings, spec: CalendarSpec,
-                          urls: list[str]) -> tuple[list[dict[str, Any]] | None, int]:
-    """Aday URL'leri sırayla dener; (siparişler | None, detay hata sayısı) döner."""
+async def scrape_calendar(page: Any, settings: Settings, spec: CalendarSpec, urls: list[str],
+                          documents: dict[str, tuple[str, str]], asked_feeds: set[str], deadline: float,
+                          ) -> tuple[list[dict[str, Any]] | None, int]:
+    """Aday URL'leri sırayla dener; (siparişler | None, detay hata sayısı) döner.
+
+    Feed adresi yalnızca klasöre ve türe bağlıdır: tahmini adresler aynı feed'e, cruise takviminin
+    tahminleri de ana takvimin feed'ine çıkar. Bu yüzden bir feed senkron boyunca bir kez istenir;
+    yoksa cruise feed'i okunamadığında bütün siparişler cruise sanılıp baştan indirilir.
+    """
     for url in urls:
-        direct = await scrape_calendar_direct(page, settings, spec, url)
+        feed_url = feed_url_for(url, spec.kind, settings.today, settings.window_days, settings.past_days)
+        direct = None
+        if feed_url not in asked_feeds:
+            asked_feeds.add(feed_url)
+            direct = await scrape_calendar_direct(page, settings, spec, feed_url, documents, deadline)
         if direct is not None:
             log.info("%s: doğrudan uçlardan pencere içinde %d kayıt.", spec.name, len(direct[0]))
             return direct
@@ -2414,12 +2561,16 @@ async def scrape_all(page: Any, settings: Settings) -> tuple[dict[str, list | No
     """Dört takvimi sırayla tarar; biri patlarsa diğerlerine devam eder."""
     discovered = await discover_calendar_urls(page, settings)
     results: dict[str, list | None] = {}
+    documents: dict[str, tuple[str, str]] = {}
+    asked_feeds: set[str] = set()
+    deadline = time.monotonic() + DOCUMENT_BUDGET_SECONDS
     total_errors = 0
     for spec in CALENDARS:
         if spec.key not in discovered:
             discovered = {**match_calendar_links(await collect_links(page)), **discovered}
         urls = candidate_urls(spec, settings, discovered)
-        results[spec.key], errors = await scrape_calendar(page, settings, spec, urls)
+        results[spec.key], errors = await scrape_calendar(
+            page, settings, spec, urls, documents, asked_feeds, deadline)
         total_errors += errors
     return results, total_errors
 
@@ -2438,6 +2589,7 @@ class Outcome:
     detail_errors: int = 0
     message: str = ""
     used_backup: bool = False  # ana şifre reddedildi, QV_PASS_BACKUP ile girildi
+    read_started_at: str = ""  # takvimlerin okunmaya başlandığı an
 
 
 class SecretFilter(logging.Filter):
@@ -2466,10 +2618,22 @@ def configure_logging(settings: Settings) -> None:
     logging.basicConfig(level=logging.DEBUG if settings.debug else logging.INFO, handlers=[handler], force=True)
 
 
+async def launch_browser(playwright: Any, settings: Settings) -> Any:
+    """Tarayıcıyı açar: QV_BROWSER_CHANNEL verilmişse kurulu tarayıcı, açılamazsa Playwright Chromium."""
+    if settings.browser_channel:
+        try:
+            return await playwright.chromium.launch(headless=settings.headless, channel=settings.browser_channel)
+        except Exception as exc:
+            log.warning("Kurulu tarayıcı (%s) açılamadı (%s); Playwright Chromium kullanılıyor.",
+                        settings.browser_channel, type(exc).__name__)
+    return await playwright.chromium.launch(headless=settings.headless)
+
+
 async def new_context(browser: Any, settings: Settings) -> Any:
     """HTTP Basic kimlik bilgileriyle tarayıcı bağlamı açar."""
     context = await browser.new_context(
-        http_credentials={"username": settings.http_user, "password": settings.http_pass},
+        # "always": yoksa her context.request isteği önce 401 alıp ikinci kez gönderilir
+        http_credentials={"username": settings.http_user, "password": settings.http_pass, "send": "always"},
         locale="en-GB", timezone_id=TIMEZONE_NAME, viewport={"width": 1440, "height": 1000},
     )
     context.set_default_timeout(settings.nav_timeout)
@@ -2521,8 +2685,9 @@ async def run_session(browser: Any, settings: Settings) -> Outcome:
     if session is None:
         return Outcome("login_failed")
     page, active, used_backup = session
+    began = datetime.now(timezone.utc)
     results, detail_errors = await scrape_all(page, active)
-    return Outcome("ok", results, detail_errors, used_backup=used_backup)
+    return Outcome("ok", results, detail_errors, used_backup=used_backup, read_started_at=utc_stamp(began))
 
 
 def login_alert_due(previous: dict[str, Any] | None, now: datetime) -> bool:
@@ -2565,7 +2730,7 @@ def handle_login_failure(settings: Settings, previous: dict[str, Any] | None, no
         log.info("Giriş hatası e-postası son bir saat içinde gönderildi; tekrarlanmadı.")
     write_status_only(settings, previous, STATUS_LOGIN_FAILED,
                       "Quietvox oturumu açılamadı, şifreyi kontrol edin.", now,
-                      {LOGIN_ALERT_FIELD: alert_at})
+                      {LOGIN_ALERT_FIELD: alert_at, **remind_from_previous(settings, previous)})
     return EXIT_LOGIN
 
 
@@ -2575,9 +2740,12 @@ def finish(settings: Settings, previous: dict[str, Any] | None, outcome: Outcome
     if outcome.state == "login_failed":
         return handle_login_failure(settings, previous, now)
     if outcome.state == "unreachable":
-        write_status_only(settings, previous, STATUS_PARTIAL, outcome.message, now)
+        write_status_only(settings, previous, STATUS_PARTIAL, outcome.message, now,
+                          remind_from_previous(settings, previous))
         return EXIT_FAILURE
     document = assemble_document(previous, outcome.results, outcome.detail_errors, settings, now)
+    # Uygulama buna bakarak, işlemden önce okunmuş siparişi "işlenemedi" saymaz (generated_at okuma bitince atılır)
+    document["read_started_at"] = outcome.read_started_at
     document, change_lines = annotate_changes(previous, document, settings.today, now)
     if outcome.used_backup:
         document[AUTH_BACKUP_FIELD] = True
@@ -2596,7 +2764,7 @@ async def run(settings: Settings) -> int:
 
     previous = load_previous(settings.output)
     async with async_playwright() as playwright:
-        browser = await playwright.chromium.launch(headless=settings.headless)
+        browser = await launch_browser(playwright, settings)
         try:
             outcome = await run_session(browser, settings)
         finally:

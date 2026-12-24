@@ -57,13 +57,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Eski sürüm yalnızca varsa silinir (yoksa ilk yükleme; hata yutulmaz)
+          NOT="Telefonda bu sayfayı açıp quietvox-takip.apk dosyasına dokunarak kurun. Derleme #${{ github.run_number }}."
+          # Sürüm silinip yeniden oluşturulmaz: arada hata olursa indirme bağlantısı boşa düşerdi
           if gh release view apk > /dev/null 2>&1; then
-            gh release delete apk --yes --cleanup-tag
+            bash .github/scripts/retry.sh 5 10 gh release upload apk quietvox-takip.apk --clobber
+            bash .github/scripts/retry.sh 5 10 gh release edit apk --notes "$NOT"
           else
             echo "Önceki 'apk' sürümü yok; ilk kez oluşturulacak."
+            bash .github/scripts/retry.sh 5 10 gh release create apk quietvox-takip.apk --title "Quietvox Takip (Android)" --notes "$NOT"
           fi
-          sleep 3
-          gh release create apk quietvox-takip.apk \
-            --title "Quietvox Takip (Android)" \
-            --notes "Telefonda bu sayfayı açıp quietvox-takip.apk dosyasına dokunarak kurun. Derleme #${{ github.run_number }}."

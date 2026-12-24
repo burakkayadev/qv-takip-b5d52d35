@@ -1,0 +1,50 @@
+name: Testler
+
+# Kod değişikliği yayına alınmadan (pull request'te) ve alındıktan sonra bütün testler çalışır.
+# Testler sahte sunucu ve sahte veriyle çalışır; Quietvox'a bağlanmaz, gizli bilgi kullanmaz.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'data.json'
+      - 'version.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quietvox-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: "!startsWith(github.event.head_commit.message, 'chore: sürüm numarası güncellendi') && !startsWith(github.event.head_commit.message, 'chore: data.json güncellendi')"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        id: py
+        continue-on-error: true
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      # GitHub'ın yeni bilgisayarlarında 3.12 yayımlanmazsa sistem durmasın
+      - name: 3.12 kurulamadıysa en yeni Python'u kur
+        if: steps.py.outcome == 'failure'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Bağımlılıkları kur
+        run: bash .github/scripts/retry.sh 3 15 pip install -r tests/requirements-dev.txt
+
+      - name: Playwright Chromium kur
+        run: bash .github/scripts/retry.sh 3 30 python -m playwright install --with-deps --only-shell chromium
+
+      - name: Testleri çalıştır
+        run: python -m pytest -q

@@ -110,6 +110,18 @@ def test_failed_calendar_keeps_previous_orders_and_reports_partial(settings):
     assert "Cruises Calendar Delivery" in document["status_message"]
 
 
+def test_kept_records_are_never_stamped_as_fresh(settings):
+    previous = {"demo": False, "generated_at": "2026-11-25T07:00:00Z", "returns": [],
+                "deliveries": [make_order("OLD", "2026-11-27")]}
+    unread = {spec.key: None for spec in scraper.CALENDARS}
+    document = scraper.assemble_document(previous, unread, 0, settings, NOW)
+    assert scraper.write_if_changed(settings, previous, document, NOW) is True
+    assert scraper.load_previous(settings.output)["generated_at"] == "2026-11-25T07:00:00Z"
+    # Korunan eski kaydı olmayan (boş) takvim okunamadıysa ekrandaki her şey tazedir
+    only_cruise = {**{spec.key: [] for spec in scraper.CALENDARS}, "cruise_return": None}
+    assert scraper.assemble_document(previous, only_cruise, 0, settings, NOW)["generated_at"] == scraper.utc_stamp(NOW)
+
+
 def test_demo_records_are_never_preserved(settings):
     previous = {"demo": True, "deliveries": [make_order("DEMO", "2026-11-27")], "returns": []}
     results = {"delivery": None, "cruise_delivery": [], "return": [], "cruise_return": []}
@@ -176,6 +188,17 @@ def test_reminder_text_lists_tomorrows_locations():
     assert text == "📦 Yarın 3 Teslimat (Conrad, Four Seasons) ve 🔄 2 İade Alımı (Hilton, Pera) var."
 
 
+def test_reminder_text_skips_cancelled_work_and_marks_prepared_deliveries():
+    tomorrow = date(2026, 11, 26)
+    rows = [{**make_order(str(n), "2026-11-26", location=status), "status": status}
+            for n, status in enumerate(("confirmed", "delivered", "returned", "cancelled", "lost", "duplicated"))]
+    # Hazırlanmış (Delivered) teslimat da yarın götürülecektir; yalnızca iptaller iş değildir
+    assert scraper.build_reminder_text(rows[:2] + rows[3:], [], tomorrow) == (
+        "📦 Yarın 2 Teslimat (confirmed, delivered) [1 hazır] var.")
+    assert scraper.build_reminder_text([], rows, tomorrow) == "🔄 Yarın 2 İade Alımı (confirmed, delivered) var."
+    assert scraper.build_reminder_text(rows[3:], rows[2:], tomorrow) == "Yarın teslimat veya iade yok."
+
+
 def test_reminder_text_handles_empty_days_and_truncates_names():
     tomorrow = date(2026, 11, 26)
     many = [make_order(str(i), "2026-11-26", location=f"Otel {i}") for i in range(6)]
@@ -206,12 +229,21 @@ def test_send_ntfy_posts_utf8_body_with_ascii_headers(settings, monkeypatch):
     assert scraper.send_ntfy(settings, "konu yok") is False
 
 
-def test_send_ntfy_failure_does_not_raise(monkeypatch):
+@pytest.mark.parametrize("error, attempts", [
+    (OSError("ağ yok"), 3),
+    (TimeoutError(), 1),  # yanıt gelmedi ama mesaj ulaşmış olabilir: ikinci kez gönderilmez
+])
+def test_send_ntfy_failure_is_retried_and_does_not_raise(monkeypatch, error, attempts):
+    calls = []
+
     def boom(request, timeout):
-        raise OSError("ağ yok")
+        calls.append(request)
+        raise error
 
     monkeypatch.setattr(scraper.urllib.request, "urlopen", boom)
+    monkeypatch.setattr(scraper.time, "sleep", lambda _seconds: None)
     assert scraper.send_ntfy(scraper.load_settings({"NTFY_TOPIC": "kurgusal-konu"}), "x") is False
+    assert len(calls) == attempts
 
 
 def test_reminder_requires_topic_and_flag(monkeypatch):

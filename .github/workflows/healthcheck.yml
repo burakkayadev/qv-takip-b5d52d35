@@ -30,10 +30,19 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Python 3.12 kur
+        id: py
+        continue-on-error: true
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           cache: pip
+
+      # GitHub'ın yeni bilgisayarlarında 3.12 yayımlanmazsa sistem durmasın
+      - name: 3.12 kurulamadıysa en yeni Python'u kur
+        if: steps.py.outcome == 'failure'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
 
       - name: Node.js kur (index.html JS sözdizimi kontrolü için)
         uses: actions/setup-node@v4
@@ -41,11 +50,11 @@ jobs:
           node-version: '20'
 
       - name: Bağımlılıkları kur
-        run: pip install -r requirements.txt
+        run: bash .github/scripts/retry.sh 3 15 pip install -r requirements.txt || pip install -r requirements-esnek.txt
 
       - name: Playwright Chromium kur
         # apt/indirme geçici hatası (exit 100) işi düşürmesin: 3 deneme, 30/60 sn ara
-        run: bash .github/scripts/retry.sh 3 30 python -m playwright install --with-deps chromium
+        run: bash .github/scripts/retry.sh 3 30 python -m playwright install --with-deps --only-shell chromium || bash .github/scripts/esnek-kur.sh
 
       # Kapı 1 veri tazeliği · 2 iş akışları · 3 canlı portal ↔ data.json (salt okunur)
       # 4 canlı uygulama (masaüstü + iPhone, PIN) · 5 sıfır gerileme.

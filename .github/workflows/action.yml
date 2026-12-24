@@ -1,6 +1,6 @@
 name: Quietvox İşlem
 # Her çalıştırma listede hangi sipariş için olduğuyla görünür (sorun takibi için)
-run-name: "${{ inputs.action }} · ${{ inputs.order_ids || inputs.order_id }} · ${{ inputs.order_date }}"
+run-name: "${{ inputs.action }} · ${{ inputs.istek && format('{0} · ', inputs.istek) || '' }}${{ inputs.order_ids || inputs.order_id }} · ${{ inputs.order_date }}"
 
 # Uygulamadaki "Hazırlandı" / "Teslim Alındı" butonları bu iş akışını tetikler.
 on:
@@ -24,6 +24,9 @@ on:
         description: 'Deneme: formu doldur ama KAYDETME'
         type: boolean
         default: false
+      istek:
+        description: 'Uygulamanın verdiği istek etiketi; başlıkta görünür, uygulama kendi çalıştırmasını bununla bulur'
+        required: false
 
 permissions:
   contents: read
@@ -42,7 +45,7 @@ concurrency:
 jobs:
   action:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     env:
       QV_USER: ${{ secrets.QV_USER }}
       QV_PASS: ${{ secrets.QV_PASS }}
@@ -60,48 +63,80 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Python 3.12 kur
+        id: py
+        continue-on-error: true
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           cache: pip
 
-      - name: Bağımlılıkları kur
-        run: pip install -r requirements.txt
+      # GitHub'ın yeni bilgisayarlarında 3.12 yayımlanmazsa sistem durmasın
+      - name: 3.12 kurulamadıysa en yeni Python'u kur
+        if: steps.py.outcome == 'failure'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
 
-      - name: Playwright Chromium kur
-        # apt/indirme geçici hatası (exit 100) işi düşürmesin: 3 deneme, 30/60 sn ara
-        run: bash .github/scripts/retry.sh 3 30 python -m playwright install --with-deps chromium
+      - name: Bağımlılıkları kur
+        run: bash .github/scripts/retry.sh 3 15 pip install -r requirements.txt || pip install -r requirements-esnek.txt
+
+      - name: Tarayıcıyı hazırla (hazır Chrome, olmazsa Playwright Chromium)
+        # apt/indirme geçici hatası (exit 100) işi düşürmesin: 3 deneme, 30/60 sn ara. Adım sınırı iş
+        # sınırından önce dolar: iş sınırında kesilen çalıştırmada failure() adımları (bildirim) çalışmaz.
+        timeout-minutes: 10
+        run: bash .github/scripts/chrome-hazir.sh || bash .github/scripts/retry.sh 3 30 python -m playwright install --with-deps --only-shell chromium || bash .github/scripts/esnek-kur.sh
 
       # Girdiler komut satırına gömülmez, ortam değişkeni olarak verilir (enjeksiyona karşı).
-      # Geçici bir hata (zaman aşımı, ağ) olursa 3 kereye kadar yeniden denenir; işlem
-      # aynı siparişte tekrarlansa da sonuç aynıdır (zaten Returned ise yine Returned kalır).
+      # Yapılamayan siparişleri qv_action.py kendisi yeniden dener ve sonucu bir kez bildirir. Buradaki
+      # döngü yalnızca tarayıcı ya da betik iş göremediğinde (açılmadı, çöktü, hazır Chrome takıldı)
+      # döner; baştan çalışsa da sonuç aynıdır (zaten Returned olan sipariş yeniden kaydedilmez).
+      # Adım sınırı, qv_action.py'nin süre bütçesinden (TIME_BUDGET_S + LAST_ORDER_S) uzun olmalı; bütçe
+      # denemelerde ortaktır (QV_ELAPSED_S).
       - name: Siparişi Quietvox'ta güncelle
+        id: islem
+        timeout-minutes: 17
         env:
           QV_ACTION: ${{ inputs.action }}
           QV_ORDER_ID: ${{ inputs.order_id }}
           QV_ORDER_DATE: ${{ inputs.order_date }}
           QV_ORDER_IDS: ${{ inputs.order_ids }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
-          QV_NOTIFY_FAILURE: '0'
         run: |
           for attempt in 1 2 3; do
-            if [ "$attempt" = 3 ]; then export QV_NOTIFY_FAILURE=1; fi
             set +e
             python qv_action.py
             code=$?
             set -e
             if [ "$code" = 0 ]; then exit 0; fi
-            # 2 = hatalı istek, 3 = giriş başarısız: tekrar denemenin anlamı yok
-            if [ "$code" = 2 ] || [ "$code" = 3 ]; then exit "$code"; fi
+            # 2 = hatalı istek, 3 = giriş reddedildi, 4 = bazı siparişler yapılamadı: baştan denemenin anlamı yok
+            if [ "$code" = 3 ] || [ "$code" = 4 ]; then echo "bildirildi=1" >> "$GITHUB_OUTPUT"; fi
+            if [ "$code" = 2 ] || [ "$code" = 3 ] || [ "$code" = 4 ]; then exit "$code"; fi
+            if [ "$attempt" = 3 ]; then break; fi
             echo "Deneme $attempt başarısız (kod $code); 20 sn sonra yeniden denenecek."
+            # Sorun çalıştırıcıdaki hazır Chrome olabilir: sonraki deneme Playwright Chromium ile
+            if [ -n "${QV_BROWSER_CHANNEL:-}" ]; then
+              bash .github/scripts/retry.sh 2 15 python -m playwright install --with-deps --only-shell chromium && export QV_BROWSER_CHANNEL=''
+            fi
             sleep 20
+            export QV_ELAPSED_S=$SECONDS
           done
           exit 1
+
+      # Kurulum düştüyse, betik çöktüyse ya da süre dolduysa sonucu qv_action.py bildirememiştir
+      - name: Sonucu bildirilemeyen işlemi bildir
+        if: ${{ failure() && steps.islem.outputs.bildirildi != '1' }}
+        env:
+          SIPARIS: ${{ inputs.order_ids || inputs.order_id }}
+        run: |
+          if [ -z "$NTFY_TOPIC" ]; then echo "NTFY_TOPIC tanımlı değil; bildirim atlanıyor."; exit 0; fi
+          curl -sS --fail --retry 3 -H "Title: Quietvox" -H "Priority: high" \
+            --data-binary "❌ Quietvox işlemi tamamlanamadı: ${SIPARIS}. Uygulamada sonucu kontrol edip gerekirse yeniden gönderin." \
+            "https://ntfy.sh/${NTFY_TOPIC}" > /dev/null
 
       # İşlem portalda 3 aşamalı doğrulamayı geçemezse qv_action.py debug/ altına ekran görüntüsü
       # ve DOM özeti yazar; bunlar 3 gün saklanır (sorunun nedenini görmek için).
       - name: Hata kanıtlarını sakla (ekran görüntüsü + DOM özeti)
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: islem-hata-kaniti-${{ github.run_id }}
@@ -111,9 +146,11 @@ jobs:
 
       # Veriyi burada yazmak yerine senkron iş akışı tetiklenir: aynı anda birden fazla
       # işlem bitse bile data.json'a tek bir yerden yazılır, çakışma olmaz. Senkron her zaman
-      # varsayılan dalda (main) çalışır; uygulama data.json'ı oradan okur.
+      # varsayılan dalda (main) çalışır; uygulama data.json'ı oradan okur. Tetiklenemezse işlem yine
+      # başarılıdır: sonraki senkronu zincir başlatır.
       - name: Senkronu tetikle
         if: always()
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}

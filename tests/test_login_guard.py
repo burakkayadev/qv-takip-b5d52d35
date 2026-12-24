@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from dataclasses import replace
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
 
 import notify_mail
 import scraper
@@ -84,6 +87,77 @@ def test_unsent_alert_is_retried_next_run(settings, monkeypatch):
     monkeypatch.setattr(scraper, "send_login_alert", lambda s, n: False)  # SMTP tanımlı değil / hata
     scraper.handle_login_failure(settings, previous_doc(), NOW)
     assert "login_alert_at" not in read(settings)
+
+
+@pytest.mark.parametrize("state, code, status", [
+    ("login_failed", scraper.EXIT_LOGIN, "login_failed"),
+    ("unreachable", scraper.EXIT_FAILURE, "partial"),
+])
+def test_reminder_still_goes_out_once_when_the_portal_cannot_be_read(settings, monkeypatch, state, code, status):
+    """Şifre bozukken ya da portal kapalıyken "Yarın ... var" bildirimi sessizce kayboluyordu."""
+    sent = []
+    monkeypatch.setattr(scraper, "send_login_alert", lambda s, now: False)
+    monkeypatch.setattr(scraper, "send_ntfy", lambda s, message, **kw: sent.append((message, kw.get("click"))) or True)
+    monkeypatch.setattr(scraper, "due_reminder", lambda now, already: "" if "evening" in already else "evening")
+    settings = replace(settings, ntfy_topic="kurgusal-konu", reminder=scraper.REMINDER_AUTO)
+    yesterday = {"date": "2026-11-24", "kinds": ["morning", "noon", "evening"]}
+    order = {**ORDERS[0], "location_name": "Conrad", "status": "confirmed"}
+    document = previous_doc(deliveries=[order], reminders_sent=yesterday)
+
+    for _ in range(3):  # sorun sürerken senkron 25 dakikada bir yine çalışır
+        assert scraper.finish(settings, document, scraper.Outcome(state, message="Siteye ulaşılamadı.")) == code
+        document = read(settings)
+        assert document["status"] == status and document["deliveries"] == [order]
+        assert document["reminders_sent"] == {"date": "2026-11-25", "kinds": ["evening"]}
+
+    reminders = [entry for entry in sent if "Yarın" in entry[0]]
+    assert reminders == [("📦 Yarın 1 Teslimat (Conrad) var.\nListenin son güncellemesi: 25.11 11:00", "?filter=tomorrow")]
+
+
+@pytest.mark.parametrize("state", ["login_failed", "unreachable"])
+def test_no_reminder_without_a_real_list(settings, monkeypatch, state):
+    monkeypatch.setattr(scraper, "send_login_alert", lambda s, now: False)
+    monkeypatch.setattr(scraper, "due_reminder", lambda now, already: "evening")
+    settings = replace(settings, ntfy_topic="kurgusal-konu", reminder=scraper.REMINDER_AUTO)
+    for previous in (None, previous_doc(demo=True)):
+        sent = []
+        monkeypatch.setattr(scraper, "send_ntfy", lambda s, message, **kw: sent.append(message) or True)
+        scraper.finish(settings, previous, scraper.Outcome(state))
+        assert not [message for message in sent if "Yarın" in message] and "reminders_sent" not in read(settings)
+
+
+def test_old_list_does_not_accuse_of_returns_it_cannot_know_about():
+    """Kesinti günlerce sürünce, liste okunduktan sonra günü gelen iadeler "hâlâ alınmadı" diye bildiriliyordu."""
+    returns = [{"date": f"2026-11-{day}", "status": "delivered", "location_name": f"Otel {day}"} for day in (24, 25, 26)]
+    document = {"generated_at": "2026-11-25T08:00:00Z", "deliveries": [], "returns": returns}
+
+    def missed(today):
+        return [text for text in scraper.reminder_messages("morning", document, today) if text.startswith("⚠️")]
+    assert missed(date(2026, 11, 25)) == missed(date(2026, 11, 28)) == [
+        "⚠️ Almayı unuttun: 1 iade hâlâ alınmadı (Otel 24)."]
+    document["generated_at"] = "2026-11-28T05:00:00Z"
+    assert "3 iade" in missed(date(2026, 11, 28))[0]
+
+
+@pytest.mark.parametrize("state, status", [("login_failed", "login_failed"), ("unreachable", "partial")])
+def test_broken_list_does_not_stop_the_status_from_being_written(settings, monkeypatch, state, status):
+    """Hatırlatma bozuk listede çökünce durum ve e-posta damgası yazılmıyor, uyarı her senkronda yineleniyordu."""
+    sent = stub_senders(monkeypatch)
+    monkeypatch.setattr(scraper, "due_reminder", lambda now, already: "evening")
+    settings = replace(settings, ntfy_topic="kurgusal-konu", reminder=scraper.REMINDER_AUTO)
+    document = previous_doc(deliveries=None)
+    for _ in range(2):
+        scraper.finish(settings, document, scraper.Outcome(state, message="Siteye ulaşılamadı."))
+        document = read(settings)
+        assert document["status"] == status
+    assert sent == ({"mail": 1, "ntfy": 1} if state == "login_failed" else {"mail": 0, "ntfy": 0})
+
+
+def test_reminder_mentions_the_list_age_only_when_it_is_old():
+    def note(minutes):
+        return scraper.stale_note({"generated_at": scraper.utc_stamp(datetime.now(timezone.utc) - timedelta(minutes=minutes))})
+    assert note(30) == "" and note(95).startswith("\nListenin son güncellemesi: ")
+    assert scraper.stale_note({}) == ""
 
 
 def test_alert_mail_subject_steps_and_recipients(monkeypatch):

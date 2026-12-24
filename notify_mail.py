@@ -2,7 +2,7 @@
 """Hotmail/Outlook Spam Korumalı Kurumsal E-posta Motoru.
 
 Kullanıldığı yerler:
-  1. Form basıldığında bilgilendirme (".github/workflows/notify.yml")
+  1. Büyük kâğıt basıldığında bilgilendirme (".github/workflows/notify.yml")
   2. Yeni sürüm yayına alındığında güncelleme bildirimi (".github/workflows/version.yml" -> --update)
   3. Quietvox oturum/şifre hatası acil uyarısı ("scraper.py" -> send_login_alert)
   4. Portal aksiyonu (Hazırlandı/Delivered veya Returned) başarısız olduğunda uyarı ("qv_action.py" -> send_action_failure_alert)
@@ -36,12 +36,12 @@ TZ = ZoneInfo("Europe/Istanbul")
 ORDER_RE = re.compile(r"^(\d{4,15}):(\d{4}-\d{2}-\d{2})$")
 ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MAX_ORDERS = 200
-COLUMNS = ("QV ID", "Otel", "Acente", "Kişi", "Ekipman", "Teslim", "İade", "İşlem saati")
+COLUMNS = ("QV ID", "Otel", "Acente", "Kişi", "Ekipman", "Teslim", "İade", "Baskı saati")
 
 # Spam filtresi tetiklemeyen standart konu satırları
 SUBJECT_HEALTH_OK = "Quietvox Sistem Raporu - Tum Sistemler Aktif"
 SUBJECT_HEALTH_WARN = "Quietvox Sistem Uyarisi - Kontrol Gerekiyor"
-SUBJECT_FORM_PRINTED = "Quietvox Siparis Formu Basildi ve Teslim Edildi"
+SUBJECT_FORM_PRINTED = "Quietvox Siparis Kagidi Basildi"
 SUBJECT_APP_UPDATED = "Quietvox Uygulama Guncellemesi Yayinlandi"
 SUBJECT_LOGIN_ALERT = "Quietvox Oturum Uyarisi - Sifre Kontrolu Gerekiyor"
 
@@ -81,13 +81,11 @@ def create_rfc_message(subject: str, sender_user: str, recipients: list[str],
 
 
 def parse_orders(text: str) -> list[tuple[str, str]]:
-    """'id:tarih,...' metnini doğrular; geçersiz parçalar atlanır, tekrarlar tekilleştirilir."""
-    seen: dict[str, str] = {}
-    for part in (text or "").split(","):
-        match = ORDER_RE.match(part.strip())
-        if match and match.group(1) not in seen:
-            seen[match.group(1)] = match.group(2)
-    return list(seen.items())[:MAX_ORDERS]
+    """'id:tarih,...' metnini doğrular; geçersiz parçalar atlanır, tekrarlar tekilleştirilir.
+
+    Parçalı teslimatta aynı numaranın her günü ayrı satırdır (qv_action.read_requests ile aynı kural)."""
+    matches = (ORDER_RE.match(part.strip()) for part in (text or "").split(","))
+    return list(dict.fromkeys(match.groups() for match in matches if match))[:MAX_ORDERS]
 
 
 def _booking_id(order: dict) -> str:
@@ -125,7 +123,8 @@ def build_rows(orders: list[tuple[str, str]], data: dict, printed_at: datetime) 
     for order_id, day in orders:
         delivery = next((o for o in deliveries if _booking_id(o) == order_id and o.get("date") == day), None) \
             or next((o for o in deliveries if _booking_id(o) == order_id), None)
-        ret = next((o for o in returns if _booking_id(o) == order_id), None)
+        start = (delivery or {}).get("date") or day  # iadesi bu teslimden önce olamaz
+        ret = next((o for o in returns if _booking_id(o) == order_id and str(o.get("date") or "") >= start), None)
         source = delivery or ret or {}
         waybill = source.get("waybill") or {}
         form = source.get("dr_form") or {}
@@ -146,8 +145,13 @@ def build_subject(count: int = 1) -> str:
     return SUBJECT_FORM_PRINTED
 
 
+def printed_sentence(count: int) -> str:
+    """Yalnızca baskıyı bildirir: sipariş zaten Teslim Edildi ise uygulama Quietvox'a bir şey göndermez."""
+    return f"{count} siparişin büyük kâğıdı basıldı. Quietvox'taki durumunu uygulamada görebilirsiniz."
+
+
 def build_text(rows: list[list[str]]) -> str:
-    lines = [f"{len(rows)} sipariş için Delivery & Return Formu basıldı ve Quietvox'a Delivered olarak gönderildi.", ""]
+    lines = [printed_sentence(len(rows)), ""]
     lines += [" | ".join(f"{col}: {val}" for col, val in zip(COLUMNS, row)) for row in rows]
     lines += ["", "Bu e-posta Quietvox Takip Sistemi tarafından otomatik gönderilmiştir."]
     return "\n".join(lines)
@@ -165,8 +169,7 @@ def build_html(rows: list[list[str]]) -> str:
     )
     return (
         '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1f2937;line-height:1.5">'
-        f"<p>{len(rows)} sipariş için <b>Delivery &amp; Return Formu</b> basıldı ve Quietvox sistemine "
-        "<b>Delivered</b> olarak gönderildi.</p>"
+        f"<p>{escape(printed_sentence(len(rows)))}</p>"
         '<table style="border-collapse:collapse;font-family:Segoe UI,Arial,sans-serif;font-size:13px;width:100%">'
         f"<tr>{head}</tr>{body}</table>"
         '<p style="color:#6b7280;font-size:12px;margin-top:16px">'
@@ -186,15 +189,19 @@ def build_message(rows: list[list[str]], sender: str, recipients: list[str]) -> 
 
 def send(message: EmailMessage, host: str, port: int, user: str, password: str) -> None:
     context = ssl.create_default_context()
-    if port == 465:
-        with smtplib.SMTP_SSL(host, port, context=context, timeout=30) as smtp:
+    try:
+        if port == 465:
+            with smtplib.SMTP_SSL(host, port, context=context, timeout=30) as smtp:
+                smtp.login(user, password)
+                smtp.send_message(message)
+            return
+        with smtplib.SMTP(host, port, timeout=30) as smtp:
+            smtp.starttls(context=context)
             smtp.login(user, password)
             smtp.send_message(message)
-        return
-    with smtplib.SMTP(host, port, timeout=30) as smtp:
-        smtp.starttls(context=context)
-        smtp.login(user, password)
-        smtp.send_message(message)
+    except smtplib.SMTPRecipientsRefused as exc:
+        # Asıl hata adresleri tek tek yazar; iş akışı günlüğü herkese açık.
+        raise RuntimeError(f"{len(exc.recipients)} alıcı adresi kabul edilmedi") from None
 
 
 def smtp_config(env, recipients_var: str = "MAIL_TO") -> tuple[list[str], str, str, str, int] | None:
@@ -212,12 +219,13 @@ def smtp_config(env, recipients_var: str = "MAIL_TO") -> tuple[list[str], str, s
 # ---- Quietvox giriş hatası (şifre değişmiş olabilir) uyarısı -------------------------------
 
 def build_alert_steps(app_url: str) -> list[str]:
+    """Çift tırnak içindeki her söz ekrandakiyle aynı olmalı (tests/test_notify.py index.html'de arar)."""
     return [
         "Telefonda Quietvox uygulamasını açın" + (f" ({app_url})" if app_url else "") + ".",
-        "Üstteki \"Quietvox oturumu güncellenmeli\" uyarısına dokunun "
-        "(ya da Menü -> Quietvox bağlantısı).",
-        "\"Quietvox Şifresini Güncelle\" kutusuna yeni şifreyi yazıp \"Kaydet ve Dene\" düğmesine basın.",
-        "Birkaç dakika içinde \"Yeni şifre çalışıyor\" bilgisi görünür ve veriler kendiliğinden güncellenir.",
+        "Üstteki \"Quietvox'a girilemiyor\" uyarısına dokunun "
+        "(ya da menüden \"Ayarlar\" -> \"Quietvox şifresi\").",
+        "\"Yeni Quietvox şifresi\" kutusuna yeni şifreyi yazıp \"Kaydet ve Dene\" düğmesine basın.",
+        "Birkaç dakika içinde \"Quietvox'a girildi\" yazar ve veriler kendiliğinden güncellenir.",
     ]
 
 
@@ -288,7 +296,7 @@ def send_action_failure_alert(failures: list[tuple[str, str]], action_label: str
         text_lines.append(f"- Sipariş {oid}: {reason}")
     text_lines += [
         "",
-        f"Uygulama üzerinden 'Tekrar Dene' düğmesiyle yeniden gönderebilirsiniz: {app_url}",
+        f'Uygulamadaki "Tekrar gönder" düğmesiyle yeniden gönderebilirsiniz: {app_url}',
     ]
 
     rows_html = "".join(
@@ -479,7 +487,7 @@ def send_health_report(report: dict, env) -> bool:
         f'<ul style="margin:0 0 14px;padding-left:20px;font-size:13px">{opt_items}</ul>'
         f'<p><a href="{escape(app_url)}" style="color:#2563eb;font-weight:bold">Canlı Uygulamayı Aç ({escape(app_url)})</a></p>'
         '<p style="color:#6b7280;font-size:12px;margin-top:16px">'
-        'Bu rapor günde 3 kez (08:00, 13:00, 20:00) ve uygulama güncellemelerinde otomatik gönderilir.</p></div>'
+        'Denetim günde 3 kez ve her uygulama güncellemesinde çalışır; e-posta yalnızca sorun varsa gelir.</p></div>'
     )
 
     message = create_rfc_message(

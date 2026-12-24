@@ -1,0 +1,7 @@
+# Yedek sürüm aralıkları: requirements.txt'teki sabit sürümler kurulamazsa kullanılır
+# (.github/scripts/esnek-kur.sh). Yıllar sonra GitHub'ın bilgisayarları eski sürümü desteklemezse
+# sistem durmasın diye vardır.
+playwright>=1.49,<2
+beautifulsoup4>=4.12,<5
+html5lib>=1.1,<2
+tzdata>=2024.1

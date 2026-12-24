@@ -39,7 +39,8 @@ def test_gh_cagrilari_yeniden_denenir(name: str) -> None:
     """Zinciri sürdüren / senkronu tetikleyen `gh run list` ve `gh workflow run` çağrıları korumalı."""
     calls = [l for l in _lines(name) if re.search(r"\bgh (run list|workflow run)\b", l)]
     # sync.yml'deki hata bildirimi adımı (yalnızca ntfy için önceki sonucu okur) bu kapsamın dışında
-    calls = [l for l in calls if "-s completed" not in l]
+    # "next" işinin ara yoklamaları da: hata olursa beklemeye devam edilir, sonuncusu yeniden denenir
+    calls = [l for l in calls if "-s completed" not in l and not l.endswith("|| continue")]
     assert calls
     for line in calls:
         assert re.search(r"\bretry(\.sh)?\b", line), f"{name}: yeniden denenmeyen gh çağrısı: {line.strip()}"
@@ -49,7 +50,10 @@ def test_next_isi_zaman_asimi_bekleme_ve_denemelere_yeter() -> None:
     text = (WORKFLOWS / "sync.yml").read_text(encoding="utf-8")
     job = text.split("\n  next:", 1)[1]
     timeout = int(re.search(r"timeout-minutes:\s*(\d+)", job).group(1))
-    sleep = int(re.search(r"sleep (\d+)", job).group(1))
+    rounds = len(re.search(r"for i in ([\d ]+); do\n\s+sleep \d+", job).group(1).split())
+    in_loop, last = (int(seconds) for seconds in re.findall(r"\n\s+sleep (\d+)\n", job))
+    sleep = rounds * in_loop + last
+    assert sleep == 20 * 60
     # 20 dk bekleme + iki çağrı için en kötü bekleme (15+30+60+120 sn) x 2 + pay
     assert timeout * 60 >= sleep + 2 * (15 + 30 + 60 + 120) + 120
 

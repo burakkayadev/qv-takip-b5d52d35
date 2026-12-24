@@ -1,11 +1,11 @@
-# Quietvox Sipariş Takip ve Çift Etiket Yazdırma
+# Quietvox Sipariş Takip
 
 Bilgisayara ihtiyaç duymadan, telefondan Quietvox teslimat/iade siparişlerini takip etmek ve
-çanta etiketlerini (WayBill + Delivery and Return Form) yazdırmak için ücretsiz bir sistem.
+çantanın iki kâğıdını (Büyük: ekipman listesi, Küçük: adres etiketi) yazdırmak için ücretsiz bir sistem.
 
 - **`scraper.py`** — GitHub Actions üzerinde 30 dakikada bir çalışır, Quietvox takvimlerini okur, `data.json` üretir.
 - **`index.html`** — GitHub Pages'te yayınlanan, telefona uygulama gibi kurulabilen (PWA) arayüz.
-- **`.github/workflows/sync.yml`** — Zamanlayıcı (30 dk + her akşam 18:00 TR hatırlatma + elle tetikleme).
+- **`.github/workflows/sync.yml`** — Zamanlayıcı (yaklaşık 30 dakikada bir; hatırlatmalar da buradan gider).
 
 ```
 Quietvox  ──(scraper.py, GitHub Actions)──▶  data.json  ──(GitHub Pages)──▶  Telefon (PWA)
@@ -55,7 +55,7 @@ Birkaç dakika sonra adresiniz hazır olur: `https://KULLANICI.github.io/REPO/`
 
 ### 1.5 İlk senkronu elle başlatın
 Repo → **Actions → Quietvox Senkronizasyon → Run workflow**. Yeşil tik çıktıktan sonra `data.json` gerçek verilerle güncellenir
-ve arayüzdeki "Örnek veri gösteriliyor" bandı kaybolur.
+ve uygulamadaki "Örnek veri gösteriliyor" yazısı kaybolur.
 
 ---
 
@@ -72,6 +72,7 @@ Gelen bildirimler:
 - **Her sabah 08:00:** günü geçtiği hâlde alınmamış iadeler, ör. `⚠️ Almayı unuttun: 2 iade hâlâ alınmadı (Conrad).`
   Son 7 gün içinde iade günü geçmiş ve Quietvox'ta hâlâ "Delivered" duran siparişler için gelir.
 - **Her akşam 18:00 (TR):** `📦 Yarın 3 Teslimat (Conrad, Four Seasons) ve 🔄 2 İade Alımı var.`
+- Quietvox'a o sırada girilemiyorsa hatırlatma eldeki son listeden gider; liste 90 dakikadan eskiyse saati de yazar.
 - **Uygulamadan yapılan işlem sonucu:** `✅ Sipariş 2000… Quietvox'ta Delivered yapıldı.` ya da `❌ … yapılamadı: neden`.
 - **Giriş başarısız olursa:** `⚠️ Quietvox oturumu açılamadı, şifreyi kontrol edin` (sorun sürdükçe tekrar tekrar gönderilmez).
 - **Sipariş değişirse:** önümüzdeki 7 gündeki bir siparişte kişi sayısı, ekipman, tarih ya da otel değişir veya sipariş
@@ -104,80 +105,79 @@ Telefonda şu adresi açıp dosyayı indirin ve kurun (ilk kurulumda "bilinmeyen
 - Adres çubuğunun gizlenmesi için `burakkayadev.github.io` reposundaki `.well-known/assetlinks.json` dosyası gerekir; silmeyin.
 
 ### Kullanım
-- **☰ Yan menü:** Verilecekler, Alınacaklar, Geciken iadeler; gün (Bugün / Yarın / Tümü); koyu mod;
-  **yazı boyutu** (normal, büyük, çok büyük); **aylık rapor**; Quietvox bağlantısı.
-- **Bugün paneli:** kaç iş var, kaçı tamam; yarının tek satır özeti; alınmamış iade varsa kırmızı **Geciken iade**.
-- **Tarih çubuğu:** `‹` `›` ile gün gün gezin ya da tarihe dokunup gün seçin (son 62 gün, önümüzdeki 31 gün).
-- **🔍 Arama:** otel, QV ID, müşteri, rehber adı ya da telefonu yazın; tüm tarihlerde aranır.
-- **Otel filtresi:** otel adına dokununca yalnızca o otelin siparişleri görünür.
-- **📊 Özet:** görünümdeki siparişlerin ekipman toplamı (toplam RX, TX, pil…) ve otel bazında sipariş/kişi/RX;
-  tek sayfa A4 olarak yazdırılabilir.
-- **🗺️ Rota:** görünümdeki otelleri (en fazla 10) Google Haritalar'da tek rota olarak açar.
-- **☑ Seç:** birden çok siparişi seçip tek seferde **Quietvox'a gönderin** ya da WayBill'lerini **bir A4'e ikişer** yazdırın.
-- **Kart:** durum rozeti, ⚠️ eksik veri uyarıları (ekipman boş, RX kişi sayısından az, rehber telefonu yok),
-  🔁 **Değişti** rozeti (etiket basıldıktan sonra Quietvox'ta kişi/ekipman/tarih değiştiyse; ayrıntısı "Ayrıntılar"da).
-- **Ara / WhatsApp / Harita / Yazdır:** WhatsApp, rehberin anlatım diline göre (Almanca, İngilizce, Fransızca,
-  İspanyolca, İtalyanca, Türkçe) hazır bir mesajla açılır; göndermeden önce düzenleyebilirsiniz.
-- **Yazdır:** WayBill (yarım A4, yatay) ya da D&R Formu (A4); her ikisinde Önizle var. Yazdırma ekranında kâğıt **A4**,
-  ölçek **%100**, "üstbilgi/altbilgi" **kapalı** olmalıdır. WayBill'i kesikli çizgiden kesin.
-- **Kısayollar:** uygulama simgesine uzun basınca "Bugün verilecekler / alınacaklar / Geciken iadeler".
-- **Aylık rapor:** seçilen ayın teslimat ve iadeleri ile otel bazında özet; Excel'de açılan dosya (CSV) olarak iner.
+Bu bölümde kalın yazılan her ad ekrandaki yazının aynısıdır.
+
+- Altta **Verilecekler**, **Alınacaklar**, **Hazırlık** ve **Takvim** vardır. Üstteki **Geciken**, **Bugün**, **Yarın** ve
+  **Tümü** sayılarından birine dokununca o liste açılır.
+- Her siparişte otel, kişi sayısı, rehber, acente, QV ID ve durum; altında **Yazdır** ile o işin düğmesi durur (**Hazırlandı**
+  ya da **Teslim Alındı**).
+- Siparişe dokununca ayrıntısı açılır: rehberi ya da oteli **Ara**, **WhatsApp**, **Harita**, **Çanta kontrolü**, **Teslim notu**,
+  **Kanıt fotoğrafı**, **Hatırlatıcı** ve **Tam ekipman listesi**. WhatsApp iletisi rehberin anlatım diline göre hazır gelir;
+  göndermeden önce düzenleyebilirsiniz.
+- **Filtre:** **Tarih seç** (son 62 gün, önümüzdeki 31 gün), **Otel**, **Acente**, **Otele Göre Grupla**, **Sipariş seç**,
+  **Liste özeti** (ekipman ve otel toplamları, A4'e yazdırılır), **Haritada rota** (en fazla 10 otel) ve **Yarının çantaları**.
+- Büyüteç, açık listenin bütün günlerinde arar: otel, QV ID, müşteri, rehber adı ya da telefonu.
+- Menüde (☰) **Önceden Alınanlar**, **Geciken teslimatlar**, **Geciken iadeler**, **Sesli komut**, **Sesli dinle**,
+  **Hatırlatıcı kur**, **Aylık rapor (Excel)**,
+  **Sistem ve işlemler** ve **Ayarlar** (bağlantı, Quietvox şifresi, PIN, gece teması, **Yazı boyutu**) vardır.
+- Sipariş kendisi uyarır: **Ekipman listesi boş**, **Rehber telefonu yok**, RX sayısı kişi sayısından az, ya da baskıdan sonra
+  Quietvox'ta kişi, ekipman veya tarih değişti.
+- Uygulama simgesine uzun basınca bugünün verilecekleri, bugünün alınacakları ve geciken iadeler kısayol olarak çıkar.
 
 ### Quietvox'a yazma (Hazırlandı / Teslim Alındı)
-- **Hazırlandı** (Verilecekler): Quietvox'ta durumu **Delivered** yapar, **Self Delivery** ve **Self Return** işaretler.
-- **Teslim Alındı** (Alınacaklar): durumu **Returned** yapar, **Self Return** işaretler ve iade adetlerini doldurur:
+- **Hazırlandı** (Verilecekler): Quietvox'ta durumu "Delivered" yapar, "Self Delivery" ve "Self Return" işaretler.
+- **Teslim Alındı** (Alınacaklar): durumu "Returned" yapar, "Self Return" işaretler ve iade adetlerini doldurur:
   Battery AA ve Earphone 3.5mm New Style için teslim adedinin %3'ü (yukarı yuvarlanır), diğer tüm kalemler teslim adediyle aynı.
-- Butona basınca önce ne yazılacağını gösteren bir onay penceresi açılır. Onaydan sonra işlem 2–3 dakikada
-  tamamlanır; kartlarda canlı senkronizasyon rozetleri görünür:
-  - `⏳ Quietvox'a işleniyor...`
-  - `✅ Sistemde Onaylandı (Doğrulandı)`
-  - `❌ Sisteme Düşmedi — Tekrar Dene` (tek tıkla yeniden gönderim düğmesi)
-- Portal üzerinde `Save` düğmesine basıldığında çıkan *"Send sms to the Tour Guide after saving the Order?"* onay penceresinde
-  otomatik olarak **"No, just save changes"** seçilir ve işlem sonrasında takvim verisinden sipariş durumunun gerçekten
-  değiştiği teyit edilir (değişmediyse otomatik 2 kez yeniden denenir, yine düşmezse uyarı e-postası üretilir).
+- Düğmeye basınca ne yazılacağını gösteren bir pencere açılır; **Onayla ve gönder** demeden hiçbir şey gitmez. İşlem birkaç
+  dakikada tamamlanır ve siparişte durumu yazar: **Sırada**, **Gönderildi**, **İşleniyor**, **Doğrulandı**. **Doğrulandı** yalnızca
+  Quietvox'tan yeniden okunan güncel veriyle görünür.
+- İşlem yapılamazsa siparişte **İşlenemedi** ve **Tekrar gönder** düğmesi çıkar.
+- İşlem sonunda siparişin durumu Quietvox'tan yeniden okunarak denetlenir. Değişmediyse kendiliğinden 2 kez daha denenir; yine
+  olmazsa uyarı e-postası gider. Quietvox'un rehbere SMS gönderme sorusuna her zaman "hayır" denir.
 
-### 7/24 Otomatik Sağlık Kontrolü ve Gereksiz Yük / Performans Denetimi (`healthcheck.yml`)
-- `.github/workflows/healthcheck.yml` (`tests/system_check.py`) Türkiye saatiyle günde 3 kez (**08:00, 13:00, 20:00**) ve her yeni
-  kod güncellemesinde otomatik çalışır:
-  1. `eu.quietvox.com` oturumunun ve takvim/aksiyon DOM seçicilerinin sağlamlığını doğrular.
-  2. Son tetiklenen "Hazırlandı" / "Delivered" / "Returned" işlemlerinde takılı kalan sipariş varsa otomatik yeniden işler (`--auto-heal`).
-  3. Canlı GitHub Pages (`HTTP 200`), `index.html` JS sözdizimi ve `data.json` veri tazeliğini denetler.
-  4. Dosya boyutlarını, `localStorage` / `IndexedDB` önbellek temizliğini, cron zamanlayıcılarını ve ölü dosyaları analiz ederek
-     **"Gereksiz Yük / Optimizasyon Önerisi"** bölümünü raporlar.
-  5. Her çalıştığında `MAIL_TO` alıcılarına Hotmail/Outlook spam korumalı (RFC uyumlu `From`, `Reply-To`, `Message-ID`, `Date`,
-     `multipart/alternative` ve emojisiz sade konu başlığıyla) durum raporu e-postası gönderir.
+### Sağlık kontrolü (`healthcheck.yml`)
+`tests/system_check.py` günde 3 kez beş şeyi denetler. Her uygulama güncellemesinden sonra da son ikisine bakar:
+1. Veri 90 dakikadan yeni mi?
+2. Son 24 saatte telafi edilmemiş başarısız senkron ya da işlem var mı?
+3. Quietvox takvimleri ile `data.json` aynı mı?
+4. Yayındaki uygulama doğru sayıları ve durumları gösteriyor mu?
+5. Süzgeçler, yazdırma ve sürüm numarası sağlam mı?
 
-Bunun için telefonda **bir kez** erişim anahtarı girilir:
-1. GitHub → sağ üst profil → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
-2. **Repository access:** *Only select repositories* → bu repo. **Permissions → Repository permissions → Actions: Read and write**
-   ve (şifreyi uygulamadan güncelleyebilmek için) **Secrets: Read and write**. Mevcut anahtara bu izni sonradan
-   eklemek için anahtarı açıp **Edit** deyin; anahtar değişmez, telefona yeniden girmek gerekmez.
-3. Oluşan `github_pat_…` anahtarını kopyalayın; uygulamada **⚙ → anahtarı yapıştırın → Kaydet ve dene**.
+Denetim Quietvox'a ve depoya hiçbir şey yazmaz. Yalnızca sorun varsa `MAIL_TO` alıcılarına e-posta gider. Duran senkronu ve
+yarıda kalan işlemi bekçi onarır: işlemi bir kez yineler (kurulum: [`dis-kontrol/KURULUM.md`](dis-kontrol/KURULUM.md)).
 
-Anahtar yalnızca o telefonda saklanır ve yalnızca bu repodaki iş akışlarını başlatabilir. Anahtar girilmezse
-butonlar yalnızca uygulama içinde işaret koyar ("Yalnızca burada işaretle").
+### Telefondan kontrol
+Telefona **bir kez** uygulama şifresi girilir (Menü → Ayarlar → Telefon Bağlantısı). GitHub anahtarı telefonda durmaz; Google
+hesabındaki aracı betikte saklanır. Kurulum: [`dis-kontrol/KURULUM.md`](dis-kontrol/KURULUM.md).
 
-### Yazdırma seçenekleri ve otomatik Delivered
-Kartın **🖨️ Yazdır** düğmesi ve toplu seçimde **🖨️ Toplu Yazdır (3 seçenek)** aynı pencereyi açar:
+- Her işlem önce telefona kaydedilir, sonra gönderilir. İnternet yoksa sırada bekler; yanıt kaybolursa aynı işlem ikinci kez
+  gönderilmez.
+- Menü → Sistem ve işlemler: her şey yolunda mı, yolda hangi işlemler var, senkron ve bekçi ne durumda?
+- Telefon bağlı değilse işlem penceresinde "Telefonu bağla" çıkar. "Yalnızca burada işaretle" Quietvox'a gitmez, siparişi
+  yalnızca bu telefonda listeden kaldırır.
 
-| Seçenek | Ne basılır | Otomatik işlem |
-|---|---|---|
-| 📄 + 🏷️ **Form + WayBill** | Önce tüm Formlar, sonra tüm WayBill'ler (her biri ayrı sayfa) | Evet |
-| 🏷️ **Sadece WayBill** | Yalnızca WayBill'ler, A4'e ikişer | Hayır |
-| 📄 **Sadece Form** | Yalnızca Delivery & Return Formları | Evet |
+### Yazdırma
+Siparişteki **Yazdır** ve seçim yapınca çıkan **Toplu yazdır** aynı pencereyi açar. **Küçükleri yazdır** seçilenlerin
+yalnızca Küçük kâğıtlarını basar. Her kâğıt ayrı sayfadır; A4, ölçek %100, "üstbilgi/altbilgi" kapalı olmalıdır.
 
-"Form" içeren bir baskıda **Yazdır**'a basıldığı anda:
-1. Kartlara kalıcı **🖨️ Form Yazdırıldı ✓** rozeti eklenir (o telefonda saklanır).
-2. Siparişler Quietvox'a **Delivered** olarak gönderilir (Quietvox İşlem iş akışı; internet yoksa kuyruğa alınır,
-   bağlantı gelince gönderilir). Zaten Delivered olan ya da gönderimi süren sipariş tekrar gönderilmez.
-3. Tek bir **bilgilendirme e-postası** gider (aşağıdaki kurulum gerekir).
+| Seçenek | Ne basılır |
+|---|---|
+| **Büyük + Küçük** | Önce Büyükler, sonra Küçükler |
+| **Yalnızca Küçük** | Adres etiketi. Quietvox'a bir şey gönderilmez |
+| **Yalnızca Büyük** | Ekipman listesi, QR kod ve imza yerleri |
 
-Not: işlem **Yazdır**'a basınca başlar; telefonun yazdırma ekranında iptal edilse de geri alınmaz.
+Büyük basınca uygulama **Büyük kâğıda çıktı mı?** diye sorar. **Evet, çıktı** derseniz:
+1. Siparişte **Büyük yazdırıldı** yazar (yalnızca bu telefonda).
+2. Quietvox'a Teslim Edildi gönderilir. Zaten Teslim Edildi olan ya da gönderimi süren sipariş yeniden gönderilmez; toplu
+   baskıda henüz onaylı olmayan (Rezerve) siparişler de gönderilmez.
+3. Tek bir bilgilendirme e-postası gider (aşağıdaki kurulum gerekir).
+
+**Hayır** derseniz ya da pencereyi kapatırsanız hiçbir şey gönderilmez.
 
 ### E-posta bildirimi (kurulum, bir kez)
 E-posta GitHub Actions'taki **Quietvox Bildirim** iş akışından (`notify.yml` → `notify_mail.py`) Gmail ile gönderilir.
-Konu: `Quietvox: X Sipariş Formu Basıldı ve Teslim Edildi (Delivered)`; gövdede QV ID, otel, acente, kişi/ekipman,
-teslim/iade tarihi ve işlem saati tablosu. Alıcı adresleri repoya yazılmaz, Secret olarak tutulur.
+Konu: `Quietvox Siparis Kagidi Basildi`; gövdede QV ID, otel, acente, kişi/ekipman,
+teslim/iade tarihi ve baskı saati tablosu. Alıcı adresleri repoya yazılmaz, Secret olarak tutulur.
 
 1. Gönderen Gmail hesabında **2 Adımlı Doğrulama**'yı açın, sonra **Google Hesabı → Güvenlik → Uygulama şifreleri**'nden
    16 haneli bir uygulama şifresi oluşturun.
@@ -202,18 +202,18 @@ Secret'lar girilmezse iş akışı hata vermeden biter, e-posta gönderilmez.
 ### Quietvox şifresi değişirse (giriş koruması)
 Quietvox girişi başarısız olursa (yanlış şifre, oturum reddi, giriş sayfasına geri dönme):
 - `data.json`'daki siparişler **silinmez**; yalnızca durum `login_failed` olur. Uygulama son verilerle çalışmaya devam eder.
-- Uygulamanın üstünde kırmızı **⚠️ Quietvox oturumu güncellenmeli — Yeni şifreyi girin** bandı çıkar.
-- `MAIL_TO` (ya da tanımlıysa `ALERT_TO`) alıcılarına **⚠️ ACİL: Quietvox Şifresi Değişmiş Olabilir - Giriş Başarısız**
-  e-postası gider. Sorun sürerse en fazla **saatte bir** tekrarlanır (son gönderim `data.json` → `login_alert_at`).
-- `QV_PASS_BACKUP` tanımlıysa önce o denenir; yedek şifreyle girilirse veriler normal güncellenir ve sarı
-  **🔑 yedek şifreyle devam ediliyor** bandı çıkar.
+- Uygulamanın üstünde **Quietvox'a girilemiyor. Yeni şifreyi girmek için dokunun.** uyarısı çıkar.
+- `MAIL_TO` (ya da tanımlıysa `ALERT_TO`) alıcılarına `Quietvox Oturum Uyarisi - Sifre Kontrolu Gerekiyor` konulu
+  e-posta gider. Sorun sürerse en fazla **saatte bir** tekrarlanır (son gönderim `data.json` → `login_alert_at`).
+- `QV_PASS_BACKUP` tanımlıysa önce o denenir; yedek şifreyle girilirse veriler normal güncellenir ve
+  **Ana Quietvox şifresi çalışmadı, yedek şifreyle devam ediliyor.** uyarısı çıkar.
 
-**Quietvox şifresini uygulamadan güncelleme (10 saniye):** bandına dokunun (ya da ☰ → ⚙ Quietvox bağlantısı) →
-**🔑 Quietvox Şifresini Güncelle** → yeni şifre → **Kaydet ve Dene**. Şifre telefonda GitHub'ın açık anahtarıyla
+**Quietvox şifresini uygulamadan güncelleme (10 saniye):** uyarı bandına dokunun (ya da **Menü → Ayarlar**) →
+**Quietvox şifresi** → yeni şifre → **Kaydet ve Dene**. Şifre telefonda GitHub'ın açık anahtarıyla
 şifrelenip `QV_PASS` Secret'ına yazılır (düz metin hiçbir yere kaydedilmez), ardından senkron çalıştırılıp yeni şifreyle
-giriş denenir ve sonuç ("✅ Yeni şifre çalışıyor" / "❌ Giriş yine başarısız") 2-4 dakikada aynı kutuda görünür.
-**Yedek şifre olarak kaydet** düğmesi aynı şekilde `QV_PASS_BACKUP`'a yazar. Bunun için GitHub anahtarında
-**Secrets: Read and write** izni gerekir (bkz. "Quietvox'a yazma"). Bilgisayardan: repo → Settings → Secrets and
+giriş denenir ve sonuç ("Quietvox'a girildi" ya da neden girilemediği) 2-4 dakikada aynı kutuda görünür.
+**Yedek şifre olarak kaydet** düğmesi aynı şekilde `QV_PASS_BACKUP`'a yazar. Bunun için aracıdaki GitHub anahtarında
+**Secrets: Read and write** izni gerekir (bkz. `dis-kontrol/KURULUM.md`). Bilgisayardan: repo → Settings → Secrets and
 variables → Actions → `QV_PASS` → Update.
 
 ### Yedekleme (Google Drive + flash bellek)
@@ -251,8 +251,8 @@ sistemi baştan kurma adımlarını anlatır. Bu klasör Android imza anahtarın
 
 | Belirti | Çözüm |
 |---|---|
-| Kırmızı "Quietvox oturumu güncellenmeli" bandı | Banda dokunup **🔑 Quietvox Şifresini Güncelle → Kaydet ve Dene** (bkz. "Quietvox şifresi değişirse"). |
-| "Veri eski olabilir" uyarısı | **Actions** sekmesinde son çalıştırmanın hatasına bakın. |
+| "Quietvox'a girilemiyor" uyarısı | Uyarıya dokunun, **Quietvox şifresi** → yeni şifre → **Kaydet ve Dene** (bkz. "Quietvox şifresi değişirse"). |
+| Üstte "Veri Eski" yazıyor | Menü → Sistem ve işlemler'e bakın; sürerse GitHub'da **Actions** sekmesinde son çalıştırmanın hatasını açın. |
 | Workflow çalışıyor ama sipariş gelmiyor | Aşağıdaki "Seçicileri ayarlama" bölümüne bakın. |
 | Zamanlama gecikiyor | GitHub'ın ücretsiz zamanlayıcısı yoğun saatlerde 5–20 dk gecikebilir; normaldir. |
 | Commit hatası (403) | Adım 1.3'teki yazma iznini açın. |
@@ -280,9 +280,10 @@ Ardından `QV_USER`, `QV_PASS` ortam değişkenlerini ve `QV_DEBUG=1` ayarlayıp
 | Değişken | Varsayılan | Açıklama |
 |---|---|---|
 | `QV_URL_DELIVERY`, `QV_URL_CRUISE_DELIVERY`, `QV_URL_RETURN`, `QV_URL_CRUISE_RETURN` | otomatik keşif | Takvim adreslerini elle belirtir. |
-| `SEND_REMINDER` | `0` | `1` ise yarın özeti ntfy'ye gönderilir (workflow 18:00'de kendisi ayarlar). |
+| `SEND_REMINDER` | `0` | `1` ise yarın özeti ntfy'ye gönderilir (yerel deneme için; iş akışı `REMINDER` kullanır). |
 | `QV_DEBUG` | `0` | `1` ise `debug/` dökümü alınır. |
 | `HEADLESS` | `1` | `0` ise tarayıcı görünür açılır (yalnızca bilgisayarda). |
+| `QV_BROWSER_CHANNEL` | boş | `chrome` ise bilgisayarda kurulu Google Chrome kullanılır, açılamazsa Playwright'ın Chromium'u (iş akışları kendisi ayarlar). |
 | `QV_SEL_<ANAHTAR>` | `scraper.py` başındaki `SELECTORS` | Tek bir seçiciyi kod değiştirmeden ezer; adaylar `\|\|` ile ayrılır (ör. `QV_SEL_NEXT_BUTTON`, `QV_SEL_MODAL`, `QV_SEL_EVENT_PRIMARY`). |
 | `QV_WINDOW_DAYS` | `10` | Kaç gün ileriye bakılacağı. |
 | `QV_PREFER_CLICK` | `0` | `1` ise bağlantılı etkinlikler de tıklanarak açılır. |
